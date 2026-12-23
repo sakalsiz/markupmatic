@@ -14,6 +14,25 @@ Open the DMG and drag MarkupMatic into Applications, or unzip the ZIP and move t
 
 To check a download, save `SHA256SUMS.txt` beside it. In that folder, run `shasum -a 256 -c --ignore-missing SHA256SUMS.txt` and confirm that your file is listed as `OK`.
 
+## Screenshots
+
+[Browse the interactive gallery](https://sakalsiz.github.io/markupmatic/) or open any screenshot below at full size.
+
+<p align="center">
+  <a href="docs/screenshots/01-Arrow.png"><img src="docs/screenshots/previews/01-Arrow.webp" alt="A red arrow points to a lighthouse marked “Meet here at 9” and a check stamp picks out the boat." width="49%"></a>
+  <a href="docs/screenshots/02-Stamps.png"><img src="docs/screenshots/previews/02-Stamps.webp" alt="Check, question and correction stamps with notes on a gelato shop homepage." width="49%"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/03-Capture.png"><img src="docs/screenshots/previews/03-Capture.webp" alt="The screen selection isolates a workshop schedule from the rest of a web page." width="49%"></a>
+  <a href="docs/screenshots/04-Highlight.png"><img src="docs/screenshots/previews/04-Highlight.webp" alt="A yellow highlight marks the sketch walk and a red circle shows its new meeting point at Pier 4." width="49%"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/05-Crop.png"><img src="docs/screenshots/previews/05-Crop.webp" alt="The crop handles frame a hot air balloon in an 800 by 800 pixel square." width="49%"></a>
+  <a href="docs/screenshots/06-Share.png"><img src="docs/screenshots/previews/06-Share.webp" alt="A boarding pass with the new gate marked and the passenger name pixelated, ready to drag out as a PNG." width="49%"></a>
+</p>
+
 ## Build and run
 
 Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. The package has no third-party dependencies. From the project directory, run `make run`. This builds, signs locally and opens `.build/MarkupMatic.app`. You can also open Package.swift in Xcode for development.

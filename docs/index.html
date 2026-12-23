@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MarkupMatic — Screenshot annotation for Mac</title>
+  <meta name="description" content="Capture a screen, add arrows, stamps and text, then copy or drag the finished image. A free, open-source app for Apple silicon Macs.">
+  <meta name="theme-color" content="#fcfaf6">
+  <link rel="canonical" href="https://sakalsiz.github.io/markupmatic/">
+  <link rel="icon" type="image/png" href="markupmatic.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="MarkupMatic — Screenshot annotation for Mac">
+  <meta property="og:description" content="Capture, annotate and share screenshots on your Mac. Free, open source and local.">
+  <meta property="og:url" content="https://sakalsiz.github.io/markupmatic/">
+  <meta property="og:image" content="https://sakalsiz.github.io/markupmatic/screenshots/01-Arrow.png">
+  <meta property="og:image:alt" content="A red arrow points to a lighthouse marked “Meet here at 9” and a check stamp picks out the boat.">
+  <meta property="og:image:width" content="2560">
+  <meta property="og:image:height" content="1600">
+  <link rel="stylesheet" href="site.css">
+  <script src="gallery.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="markupmatic.png" alt="" width="50" height="50">MarkupMatic</a>
+    <nav aria-label="Project">
+      <a href="https://github.com/sakalsiz/markupmatic#first-markup">Guide</a>
+      <a href="https://github.com/sakalsiz/markupmatic/blob/main/SUPPORT.md">Support</a>
+      <a href="https://github.com/sakalsiz/markupmatic">GitHub <svg class="external" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    </nav>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Point it out.<br><span>Pass it on.<svg aria-hidden="true" viewBox="0 0 360 48">
+        <path d="M5 34C94 7 232 6 333 27C217 13 104 17 12 41C5 43 0 37 5 34Z"/>
+        <path d="M293 2Q330 14 357 30Q329 34 298 47L316 29Z"/>
+      </svg></span></h1>
+      <p>Draw an arrow, add a note, then drag your screenshot straight into a message. MarkupMatic works offline on your Mac.</p>
+      <a class="download" href="https://github.com/sakalsiz/markupmatic/releases/latest">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        Download for Mac
+      </a>
+      <p class="requirements">Free · Apple silicon · macOS 14 or later</p>
+    </div>
+
+    <section aria-label="MarkupMatic screenshots" class="gallery">
+      <a class="stage" id="stage" href="screenshots/01-Arrow.png">
+        <img src="screenshots/previews/01-Arrow.webp" width="1600" height="1000" fetchpriority="high" alt="A red arrow points to a lighthouse marked “Meet here at 9” and a check stamp picks out the boat.">
+        <span class="expand"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg><span class="sr-only">View larger</span></span>
+      </a>
+      <nav class="strip" aria-label="Choose a screenshot">
+        <a href="screenshots/01-Arrow.png" aria-current="true">
+          <img src="screenshots/previews/01-Arrow.webp" alt="A red arrow points to a lighthouse marked “Meet here at 9” and a check stamp picks out the boat." aria-hidden="true" width="1600" height="1000">
+          Arrows
+        </a>
+        <a href="screenshots/02-Stamps.png">
+          <img src="screenshots/previews/02-Stamps.webp" alt="Check, question and correction stamps with notes on a gelato shop homepage." aria-hidden="true" width="1600" height="1000">
+          Stamps
+        </a>
+        <a href="screenshots/03-Capture.png">
+          <img src="screenshots/previews/03-Capture.webp" alt="The screen selection isolates a workshop schedule from the rest of a web page." aria-hidden="true" width="1600" height="1000">
+          Capture
+        </a>
+        <a href="screenshots/04-Highlight.png">
+          <img src="screenshots/previews/04-Highlight.webp" alt="A yellow highlight marks the sketch walk and a red circle shows its new meeting point at Pier 4." aria-hidden="true" width="1600" height="1000">
+          Highlight
+        </a>
+        <a href="screenshots/05-Crop.png">
+          <img src="screenshots/previews/05-Crop.webp" alt="The crop handles frame a hot air balloon in an 800 by 800 pixel square." aria-hidden="true" width="1600" height="1000">
+          Crop
+        </a>
+        <a href="screenshots/06-Share.png">
+          <img src="screenshots/previews/06-Share.webp" alt="A boarding pass with the new gate marked and the passenger name pixelated, ready to drag out as a PNG." aria-hidden="true" width="1600" height="1000">
+          Share
+        </a>
+      </nav>
+      <span class="sr-only" id="description" aria-live="polite"></span>
+    </section>
+  </main>
+
+  <section class="shortcuts" aria-label="Handy keyboard shortcuts">
+    <p><span><kbd>⌘</kbd><kbd>V</kbd></span>Paste an image</p>
+    <p><span><kbd>⌥</kbd><kbd>⌘</kbd><kbd>T</kbd></span>Add text</p>
+    <p><span><kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd></span>Copy the whole image</p>
+  </section>
+  <footer>
+    <a href="https://github.com/sakalsiz/markupmatic/blob/main/LICENSE">Open source under the MIT License</a>
+    <nav aria-label="More resources">
+      <a href="https://github.com/sakalsiz/markupmatic/releases">Releases</a>
+      <a href="https://github.com/sakalsiz/markupmatic/issues">Issues</a>
+      <a href="https://github.com/sakalsiz/markupmatic/blob/main/PRIVACY.md">Privacy</a>
+    </nav>
+  </footer>
+
+  <dialog aria-label="Screenshot viewer" id="viewer">
+    <div class="controls">
+      <a id="original" href="screenshots/01-Arrow.png">Full PNG <svg class="external" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <div class="pager">
+        <button type="button" id="previous" aria-label="Previous screenshot"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+        <output id="position" aria-live="polite"></output>
+        <button type="button" id="next" aria-label="Next screenshot"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+      <button type="button" id="close" aria-label="Close viewer" autofocus><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <img id="full" src="screenshots/previews/01-Arrow.webp" width="2560" height="1600" alt="">
+  </dialog>
+</body>
+</html>
