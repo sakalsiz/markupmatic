@@ -4,9 +4,22 @@
 DerivedData/
 xcuserdata/
 
-# Keep private signing and notarization material off GitHub.
+# Local configuration and signing material
+.env
+.env.*
+!.env.example
+*.cer
+*.crt
+*.csr
+*.certSigningRequest
+*.der
+*.pem
 *.p8
 *.p12
 *.pfx
 *.key
+*.keychain
+*.keychain-db
+*.developerprofile
+*.mobileprovision
 *.provisionprofile
