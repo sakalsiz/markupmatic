@@ -16,7 +16,7 @@ To check a download, save `SHA256SUMS.txt` beside it. In that folder, run `shasu
 
 ## Screenshots
 
-[Browse the interactive gallery](https://sakalsiz.github.io/markupmatic/) or open any screenshot below at full size.
+[Browse the interactive gallery](https://sakalsiz.com/markupmatic/) or open any screenshot below at full size.
 
 <p align="center">
   <a href="docs/screenshots/01-Arrow.png"><img src="docs/screenshots/previews/01-Arrow.webp" alt="A red arrow points to a lighthouse marked “Meet here at 9” and a check stamp picks out the boat." width="49%"></a>
