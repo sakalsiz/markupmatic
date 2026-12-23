@@ -15,6 +15,25 @@ final class ArtworkTests: XCTestCase {
     art.marks = [arrow]
     return art
   }
+  func testOutlinedLabelHasNoMiterSpikes() throws {
+    let position = CGPoint(x: 32, y: 40)
+    let label = Mark(tool: .text, a: position, b: position, width: 16, text: "Meet", outlined: true)
+    let image = try Artwork.raster(CGSize(width: 240, height: 160)) { _ in label.paint() }
+    let pixels = NSBitmapImageRep(cgImage: image)
+    // At 64 pt the 15% outline extends about 5 pixels. Ignore the soft shadow.
+    var hasWhiteOutline = false
+    var firstSolidRow = pixels.pixelsHigh
+    for y in 0..<pixels.pixelsHigh {
+      for x in 0..<pixels.pixelsWide {
+        guard let color = pixels.colorAt(x: x, y: y), color.alphaComponent > 0.85 else { continue }
+        firstSolidRow = min(y, firstSolidRow)
+        if color.greenComponent > 0.9 && color.blueComponent > 0.9 { hasWhiteOutline = true }
+      }
+    }
+    XCTAssertTrue(hasWhiteOutline)
+    XCTAssertGreaterThanOrEqual(firstSolidRow, Int(position.y) - 6)
+  }
+
   func testImageRoundTrip() throws {
     var art = try sample()
     art.marks = []

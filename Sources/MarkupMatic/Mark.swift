@@ -303,6 +303,9 @@ struct Mark: Codable, Equatable {
         halo[.strokeWidth] = 15
         halo[.strokeColor] = rgb == 0xffffff ? NSColor.black : NSColor.white
         NSGraphicsContext.saveGraphicsState()
+        // Sharp glyph corners (notably M and W) can produce long miter spikes.
+        NSGraphicsContext.current?.cgContext.setLineJoin(.round)
+        NSGraphicsContext.current?.cgContext.setMiterLimit(1)
         shadow.set()
         (text as NSString).draw(with: box, options: options, attributes: halo)
         NSGraphicsContext.restoreGraphicsState()
