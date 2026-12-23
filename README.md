@@ -25,7 +25,8 @@ Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. The packag
 | `make format` | Format the source, tests and icon script with swift-format |
 | `make app CONFIG=release` | Build an optimized, locally signed app |
 | `make package` | Build an Apple silicon preview DMG and ZIP with checksums in `.build/dist/` |
-| `make notarize` | Sign and submit a distribution build to Apple using a [Developer ID and Keychain profile](RELEASING.md) |
+| `make notarize` | Sign and notarize a direct download using a [Developer ID and Keychain profile](RELEASING.md) |
+| `make appstore` | Create a [sandboxed Mac App Store installer and symbols](RELEASING.md#local-mac-app-store-build) locally |
 
 The app asks for Screen Recording access on the first capture. Opening files, drawing, pasting and exporting work without it. An ad hoc signature is for local development. Rebuilds may require macOS to authorize capture again.
 
@@ -73,6 +74,10 @@ The bottom bar shows the original dimensions until you click **Apply** or press 
 ## Current limits
 
 Capture on different monitors, promised-file drops and clipboard compatibility across other apps still need hands-on verification. System-wide hotkeys, a login helper and advanced capture sizing are still planned. Use the Image menu for manual expansion. File input and output are still images only. The current image size limit is 64 megapixels and 16,384 pixels on either side.
+
+## Help
+
+[Support](SUPPORT.md) · [Privacy policy](PRIVACY.md)
 
 ## License
 

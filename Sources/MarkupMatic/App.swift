@@ -214,9 +214,26 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     add(windows, "Minimize", "m", .command, #selector(NSWindow.performMiniaturize(_:)))
     add(windows, "Zoom", "", [], #selector(NSWindow.performZoom(_:)))
     NSApp.windowsMenu = windows
+    let help = menu("Help")
+    help.addItem(withTitle: "MarkupMatic Support", action: #selector(openSupport), keyEquivalent: "")
+      .target = self
+    help.addItem(withTitle: "Privacy Policy", action: #selector(openPrivacyPolicy), keyEquivalent: "")
+      .target = self
+    NSApp.helpMenu = help
     NSApp.mainMenu = bar
   }
+  @objc private func openSupport() {
+    NSWorkspace.shared.open(URL(string: "https://github.com/sakalsiz/markupmatic/blob/main/SUPPORT.md")!)
+  }
+
+  @objc private func openPrivacyPolicy() {
+    NSWorkspace.shared.open(URL(string: "https://github.com/sakalsiz/markupmatic/blob/main/PRIVACY.md")!)
+  }
+
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(openSupport) || item.action == #selector(openPrivacyPolicy) {
+      return true
+    }
     if item.title == CaptureMode.previous.rawValue { return capture.canRepeat }
     if CaptureMode(rawValue: item.title) != nil
       || ["New Window", "Open…", "Settings…"].contains(item.title)

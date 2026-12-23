@@ -40,6 +40,7 @@ verify_app() {
   fi
   cmp "$1/Contents/Info.plist" Resources/Info.plist
   cmp "$1/Contents/Resources/LICENSE" LICENSE
+  cmp "$1/Contents/Resources/PrivacyInfo.xcprivacy" Resources/PrivacyInfo.xcprivacy
   cmp "$1/Contents/Resources/AppIcon.icns" "$icon"
 }
 

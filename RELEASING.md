@@ -1,6 +1,6 @@
 # Distributing MarkupMatic for Apple silicon
 
-The two targets produce a DMG with an Applications shortcut, a ZIP containing the same app, and `SHA256SUMS.txt`. Both check the app signature, the embedded icon and license, and the architecture of the executables in the mounted DMG and unpacked ZIP. They leave your development app alone. Neither target publishes to GitHub.
+The direct download targets produce a DMG with an Applications shortcut, a ZIP containing the same app, and `SHA256SUMS.txt`. Both check the app signature, the embedded icon and license, and the architecture of the executables in the mounted DMG and unpacked ZIP. They leave your development app alone. Neither target publishes to GitHub.
 
 ## GitHub Actions
 
@@ -52,3 +52,14 @@ This target enables the hardened runtime, signs the app and disk image with secu
 Before publishing, inspect the [public signing identity embedded in the app](https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates) with `codesign --display -vvv MarkupMatic.app`. Anyone who downloads a signed app can inspect this information.
 
 After a successful run, check the packages in `.build/dist/<version>/` with `shasum -a 256 -c SHA256SUMS.txt`. Test a fresh download on a second Mac before promoting a release. Attach the DMG, ZIP and checksums to a GitHub release for the exact source commit. Keep preview and notarized releases separate.
+
+## Local Mac App Store build
+
+Use a current Xcode installation and an explicit App ID matching `CFBundleIdentifier`. You need an Apple Distribution identity, a Mac Installer Distribution identity, and a [Mac App Store Connect profile](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/) authorizing the app and signing certificate. Keep the profile outside the repository. Set `APP_STORE_TEAM_ID` and `APP_STORE_PROFILE` (the path to that profile) in your local shell.
+
+1. For each new upload, increment `CFBundleVersion` in `Resources/Info.plist`. Match `CFBundleShortVersionString` to the draft macOS version in App Store Connect.
+2. Run `make test` and `make appstore`. The build compiles the icon catalog, signs the sandboxed app, creates a signed installer, and checks the installer payload and symbol UUID. It does not install, upload, or submit anything.
+3. Keep the installer, matching dSYM archive and checksums in `.build/appstore/<version>/<build>/` together. Copy them to private storage before cleaning the build directory. These files are for Apple distribution and crash diagnosis. Keep them out of GitHub releases.
+4. Validate the installer and [upload it to App Store Connect](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) using Apple’s tools. Check the build after processing and select it in the version draft. Review the screenshots, support and privacy links, App Privacy answers, pricing, storefront availability and release setting before submitting for App Review.
+
+The GitHub release workflow uses Developer ID signing. It has no access to the Mac App Store distribution identities or provisioning profile.

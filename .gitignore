@@ -23,3 +23,6 @@ xcuserdata/
 *.developerprofile
 *.mobileprovision
 *.provisionprofile
+*.pkg
+*.xcarchive/
+*.itmsp/
