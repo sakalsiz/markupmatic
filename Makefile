@@ -1,5 +1,6 @@
 APP := .build/MarkupMatic.app
 CONFIG ?= debug
+ICON := .build/AppIcon.icns
 EXECUTABLE := .build/$(CONFIG)/MarkupMatic
 ifneq ($(wildcard /Applications/Xcode.app/Contents/Developer),)
 export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
@@ -14,9 +15,9 @@ app: .build/AppIcon.icns
 	touch "$(APP)"
 
 # Shared by the local app and the isolated distribution build, before signing.
-bundle: .build/AppIcon.icns
+bundle: $(ICON)
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
-	install -m 644 .build/AppIcon.icns LICENSE "$(APP)/Contents/Resources/"
+	install -m 644 "$(ICON)" LICENSE "$(APP)/Contents/Resources/"
 	install -m 644 Resources/Info.plist "$(APP)/Contents/"
 	install -m 755 "$(EXECUTABLE)" "$(APP)/Contents/MacOS/MarkupMatic"
 	test -s "$(APP)/Contents/Resources/$$(plutil -extract CFBundleIconFile raw "$(APP)/Contents/Info.plist")"

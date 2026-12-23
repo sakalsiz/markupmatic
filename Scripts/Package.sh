@@ -23,21 +23,12 @@ esac
 
 name="MarkupMatic-$release-arm64"
 output=".build/dist/$release"
+mkdir -p .build
 work=$(mktemp -d .build/package.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
 app="$work/image/MarkupMatic.app"
 dmg="$work/$name.dmg"
 zip="$work/$name.zip"
-
-# Keep the running app untouched. Always target Apple silicon, even on a cross-build.
-args=(-c release --arch arm64 --product MarkupMatic --scratch-path .build/distribution)
-swift build "${args[@]}"
-bin=$(swift build "${args[@]}" --show-bin-path)
-make bundle APP="$app" EXECUTABLE="$bin/MarkupMatic"
-# SwiftPM's release binary still carries debug records with absolute build paths.
-# Keep the original executable and dSYM for debugging, and strip only this copy.
-xcrun strip -S -x "$app/Contents/MacOS/MarkupMatic"
-ln -s /Applications "$work/image/Applications"
 
 verify_app() {
   local binary="$1/Contents/MacOS/MarkupMatic"
@@ -49,7 +40,32 @@ verify_app() {
   fi
   cmp "$1/Contents/Info.plist" Resources/Info.plist
   cmp "$1/Contents/Resources/LICENSE" LICENSE
-  cmp "$1/Contents/Resources/AppIcon.icns" .build/AppIcon.icns
+  cmp "$1/Contents/Resources/AppIcon.icns" "$icon"
+}
+
+# A release runner receives the verified preview, without a Swift checkout.
+# Reassemble an allowlist of files. Never execute code from the preview.
+if [[ $# == 2 ]]; then
+  icon="$2/Contents/Resources/AppIcon.icns"
+  verify_app "$2"
+  executable="$2/Contents/MacOS/MarkupMatic"
+else
+  icon=.build/AppIcon.icns
+  args=(-c release --arch arm64 --product MarkupMatic --scratch-path .build/distribution)
+  swift build "${args[@]}"
+  bin=$(swift build "${args[@]}" --show-bin-path)
+  executable="$bin/MarkupMatic"
+fi
+make bundle APP="$app" EXECUTABLE="$executable" ICON="$icon"
+if [[ $# != 2 ]]; then
+  # Strip local debug paths only from the distribution copy.
+  xcrun strip -S -x "$app/Contents/MacOS/MarkupMatic"
+fi
+ln -s /Applications "$work/image/Applications"
+
+# In Actions, only these fixed progress messages go to the public job log.
+progress() {
+  if [[ ${RELEASE_PROGRESS_FD:-} == 3 ]]; then echo "$1" >&3; fi
 }
 
 if [[ $1 == notarize ]]; then
@@ -72,15 +88,20 @@ if [[ $1 == notarize ]]; then
   codesign --verify --strict "$dmg"
   # Apple creates tickets for both the disk image and the app inside it.
   report="$work/notary.plist"
-  xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" --wait \
+  auth=(--keychain-profile "$NOTARY_PROFILE")
+  if [[ -n ${NOTARY_KEYCHAIN:-} ]]; then auth+=(--keychain "$NOTARY_KEYCHAIN"); fi
+  progress "Signatures verified. Submitting the DMG to Apple."
+  xcrun notarytool submit "$dmg" "${auth[@]}" --wait \
     --output-format plist > "$report" || { cat "$report" >&2; exit 1; }
   plutil -p "$report"
   [[ $(plutil -extract status raw "$report") == Accepted ]] || exit 1
+  progress "Apple accepted the build. Stapling both tickets."
   for item in "$dmg" "$app"; do
     xcrun stapler staple "$item"
     xcrun stapler validate "$item"
   done
   syspolicy_check distribution "$app"
+  spctl --assess --type open --context context:primary-signature "$dmg"
 fi
 
 # A ZIP cannot itself be stapled. Archive the app after applying its ticket.
@@ -90,6 +111,7 @@ ditto -x -k "$zip" "$work/extracted"
 verify_app "$work/extracted/MarkupMatic.app"
 if [[ $1 == notarize ]]; then
   xcrun stapler validate "$work/extracted/MarkupMatic.app"
+  spctl --assess --type execute "$work/extracted/MarkupMatic.app"
 fi
 
 # Inspect the actual read-only image without opening a Finder window.
@@ -100,6 +122,7 @@ fi
   trap 'hdiutil detach -quiet "$mount"' EXIT
   [[ $(readlink "$mount/Applications") == /Applications ]]
   verify_app "$mount/MarkupMatic.app"
+  if [[ $1 == notarize ]]; then spctl --assess --type execute "$mount/MarkupMatic.app"; fi
   cmp "$mount/MarkupMatic.app/Contents/MacOS/MarkupMatic" \
       "$work/extracted/MarkupMatic.app/Contents/MacOS/MarkupMatic"
 )

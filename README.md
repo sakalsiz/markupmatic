@@ -2,6 +2,8 @@
 
 A native Mac app for capturing a screenshot, marking it up and dragging the result into another app. The editor works locally, without an account. This is an early development build. The [feature specification](spec.md) also covers planned work.
 
+[![Build and release](https://github.com/sakalsiz/markupmatic/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/sakalsiz/markupmatic/actions/workflows/ci.yml)
+
 ## Download
 
 The [GitHub releases](https://github.com/sakalsiz/markupmatic/releases) target **Apple silicon Macs running macOS 14 or later**. Open the DMG and drag MarkupMatic into Applications, or unzip the ZIP and move the app there. Both contain the same app.
@@ -24,6 +26,8 @@ Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. The packag
 | `make notarize` | Sign and submit a distribution build to Apple using a [Developer ID and Keychain profile](RELEASING.md) |
 
 The app asks for Screen Recording access on the first capture. Opening files, drawing, pasting and exporting work without it. An ad hoc signature is for local development. Rebuilds may require macOS to authorize capture again.
+
+GitHub Actions runs the optimized tests and verifies both Apple silicon packages on pull requests and pushes to `main`. Maintainers can [stage a signed release](RELEASING.md#github-actions) after approval.
 
 ## First markup
 

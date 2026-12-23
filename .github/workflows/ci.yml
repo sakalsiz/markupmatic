@@ -1,0 +1,142 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stage as a draft on main (match Info.plist, e.g. 1.2.3)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and package (Apple silicon)
+    runs-on: macos-26
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.candidate.outputs.digest }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check platform and version
+        id: version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          swift --version
+          version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            if [[ $GITHUB_REF != refs/heads/main || $REQUESTED_VERSION != "$version" ]]; then
+              echo "::error::Select main and enter the exact version from Resources/Info.plist."
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test release safeguards
+        run: python3 -B -m unittest discover -s Scripts -p 'test_*.py'
+
+      - name: Run release tests
+        run: swift test -c release --arch arm64
+
+      - name: Build and verify the preview DMG and ZIP
+        run: make package
+
+      # Only an ad hoc preview crosses jobs. A public workflow artifact must
+      # never contain the signed packages, Keychain, or notarization logs.
+      - name: Select the tested preview for signing
+        if: github.event_name == 'workflow_dispatch'
+        id: candidate
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd ".build/dist/$VERSION-preview"
+          shasum -a 256 -c SHA256SUMS.txt
+          cp "MarkupMatic-$VERSION-preview-arm64.zip" "$RUNNER_TEMP/preview.zip"
+          echo "digest=$(shasum -a 256 "$RUNNER_TEMP/preview.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Transfer the preview to the release job
+        if: github.event_name == 'workflow_dispatch'
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/preview.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  release:
+    name: Sign, notarize and stage a draft
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 330
+    environment: release
+    concurrency:
+      group: markupmatic-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Scripts
+            Resources
+
+      - name: Check main and reject existing tags or drafts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Scripts/DraftRelease.py check
+
+      - name: Fetch the exact preview built by this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+          digest-mismatch: error
+
+      - name: Verify the handoff before accessing credentials
+        env:
+          EXPECTED_DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP/candidate"
+          printf '%s  preview.zip\n' "$EXPECTED_DIGEST" | shasum -a 256 -c -
+          ditto -x -k preview.zip .
+          codesign --verify --strict MarkupMatic.app
+          test "$(lipo -archs MarkupMatic.app/Contents/MacOS/MarkupMatic)" = arm64
+          cmp MarkupMatic.app/Contents/Info.plist "$GITHUB_WORKSPACE/Resources/Info.plist"
+          cmp MarkupMatic.app/Contents/Resources/LICENSE "$GITHUB_WORKSPACE/LICENSE"
+
+      - name: Sign, notarize, staple and check Gatekeeper
+        env:
+          SIGNING_P12_BASE64: ${{ secrets.SIGNING_P12_BASE64 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
+          NOTARY_KEY_BASE64: ${{ secrets.NOTARY_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: bash Scripts/SignForActions.sh
+
+      - name: Create a draft and verify all three asset digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Scripts/DraftRelease.py create
