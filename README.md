@@ -2,6 +2,14 @@
 
 A native Mac app for capturing a screenshot, marking it up and dragging the result into another app. The editor works locally, without an account. This is an early development build. The [feature specification](spec.md) also covers planned work.
 
+## Download
+
+The [GitHub releases](https://github.com/sakalsiz/markupmatic/releases) target **Apple silicon Macs running macOS 14 or later**. Open the DMG and drag MarkupMatic into Applications, or unzip the ZIP and move the app there. Both contain the same app.
+
+**Preview builds** have an ad hoc signature and have not been notarized by Apple. [macOS may block them](https://support.apple.com/en-us/102445). You can build from source below or wait for a notarized release.
+
+To check a download, save `SHA256SUMS.txt` beside it. In that folder, run `shasum -a 256 -c --ignore-missing SHA256SUMS.txt` and confirm that your file is listed as `OK`.
+
 ## Build and run
 
 Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. The package has no third-party dependencies. From the project directory, run `make run`. This builds, signs locally and opens `.build/MarkupMatic.app`. You can also open Package.swift in Xcode for development.
@@ -12,6 +20,8 @@ Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. The packag
 | `make test` | Run XCTest, including clipboard tests on isolated pasteboards |
 | `make format` | Format the source, tests and icon script with swift-format |
 | `make app CONFIG=release` | Build an optimized, locally signed app |
+| `make package` | Build an Apple silicon preview DMG and ZIP with checksums in `.build/dist/` |
+| `make notarize` | Sign and submit a distribution build to Apple using a [Developer ID and Keychain profile](RELEASING.md) |
 
 The app asks for Screen Recording access on the first capture. Opening files, drawing, pasting and exporting work without it. An ad hoc signature is for local development. Rebuilds may require macOS to authorize capture again.
 

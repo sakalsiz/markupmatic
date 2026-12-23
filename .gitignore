@@ -3,3 +3,10 @@
 .DS_Store
 DerivedData/
 xcuserdata/
+
+# Keep private signing and notarization material off GitHub.
+*.p8
+*.p12
+*.pfx
+*.key
+*.provisionprofile

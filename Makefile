@@ -1,20 +1,28 @@
 APP := .build/MarkupMatic.app
 CONFIG ?= debug
+EXECUTABLE := .build/$(CONFIG)/MarkupMatic
 ifneq ($(wildcard /Applications/Xcode.app/Contents/Developer),)
 export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 endif
 
-.PHONY: app test run
+.PHONY: app bundle package notarize test run
 app: .build/AppIcon.icns
 	swift build -c $(CONFIG)
-	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	install -m 644 .build/AppIcon.icns $(APP)/Contents/Resources/
-	install -m 644 Resources/Info.plist $(APP)/Contents/
-	install -m 755 .build/$(CONFIG)/MarkupMatic $(APP)/Contents/MacOS/
-	test -s "$(APP)/Contents/Resources/$$(plutil -extract CFBundleIconFile raw $(APP)/Contents/Info.plist)"
-	codesign --force --sign - $(APP)
-	codesign --verify --strict $(APP)
-	touch $(APP)
+	$(MAKE) bundle
+	codesign --force --sign - "$(APP)"
+	codesign --verify --strict "$(APP)"
+	touch "$(APP)"
+
+# Shared by the local app and the isolated distribution build, before signing.
+bundle: .build/AppIcon.icns
+	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
+	install -m 644 .build/AppIcon.icns LICENSE "$(APP)/Contents/Resources/"
+	install -m 644 Resources/Info.plist "$(APP)/Contents/"
+	install -m 755 "$(EXECUTABLE)" "$(APP)/Contents/MacOS/MarkupMatic"
+	test -s "$(APP)/Contents/Resources/$$(plutil -extract CFBundleIconFile raw "$(APP)/Contents/Info.plist")"
+
+package notarize: .build/AppIcon.icns
+	bash Scripts/Package.sh $@
 
 .build/AppIcon.icns: Scripts/Icon.swift Sources/MarkupMatic/ApplicationIcon.swift
 	mkdir -p .build
