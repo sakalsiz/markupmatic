@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      image:
+        description: Apple silicon runner image
+        type: choice
+        default: macos-26
+        options: [macos-26, xcode-27, macos-15]
       version:
         description: "Version to stage as a draft on main (match Info.plist, e.g. 1.2.3)"
         required: true
@@ -17,7 +22,10 @@ permissions:
 jobs:
   build:
     name: Test and package (Apple silicon)
-    runs-on: macos-26
+    # Keep the selection limited to standard GitHub-hosted Apple silicon runners.
+    runs-on: &mac-image >-
+      ${{ (inputs.image || vars.CI_MACOS_IMAGE) == 'xcode-27' && 'xcode-27' ||
+          (inputs.image || vars.CI_MACOS_IMAGE) == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 25
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -83,7 +91,7 @@ jobs:
     name: Sign, notarize and stage a draft
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
-    runs-on: macos-26
+    runs-on: *mac-image
     timeout-minutes: 330
     environment: release
     concurrency:

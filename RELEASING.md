@@ -16,6 +16,10 @@ A push to `main` or a pull request runs the release guard tests, optimized Swift
 
 The release job checks the tip of `main` before signing and again before uploading. It stops if the commit changed, or if the version already has a tag or release. A partial upload may leave a draft. Inspect it before retrying. The workflow never replaces existing assets or publishes a release automatically.
 
+### If GitHub cannot assign a Mac
+
+When GitHub cancels a queued job before the first step, re-run the failed job. For a new manual run, choose another Apple silicon image in **Run workflow** or pass `-f image=xcode-27` or `-f image=macos-15`. Pushes and pull requests use `macos-26` by default. Set the repository variable `CI_MACOS_IMAGE` to one of those alternate labels to switch the default for CI. Only these three standard hosted images are allowed.
+
 ### Configure a repository
 
 In **Settings → Environments**, create `release`, require a trusted reviewer, disable administrator bypass, and allow deployments only from the branch `main`. A solo maintainer who starts and reviews releases must allow self-review. Keep these values in **environment secrets**. Pull requests must never have access to them.
