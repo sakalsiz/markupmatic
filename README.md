@@ -6,9 +6,11 @@ A native Mac app for capturing a screenshot, marking it up and dragging the resu
 
 ## Download
 
-The [GitHub releases](https://github.com/sakalsiz/markupmatic/releases) target **Apple silicon Macs running macOS 14 or later**. Open the DMG and drag MarkupMatic into Applications, or unzip the ZIP and move the app there. Both contain the same app.
+**[Download MarkupMatic for Mac](https://github.com/sakalsiz/markupmatic/releases/latest)** · Apple silicon · macOS 14 or later
 
-**Preview builds** have an ad hoc signature and have not been notarized by Apple. [macOS may block them](https://support.apple.com/en-us/102445). You can build from source below or wait for a notarized release.
+Open the DMG and drag MarkupMatic into Applications, or unzip the ZIP and move the app there. Both downloads contain the same signed, Apple-notarized app.
+
+[Version 0.1.0 release notes and downloads](https://github.com/sakalsiz/markupmatic/releases/tag/v0.1.0) · [All releases](https://github.com/sakalsiz/markupmatic/releases)
 
 To check a download, save `SHA256SUMS.txt` beside it. In that folder, run `shasum -a 256 -c --ignore-missing SHA256SUMS.txt` and confirm that your file is listed as `OK`.
 
