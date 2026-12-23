@@ -1,0 +1,63 @@
+# MarkupMatic
+
+A native Mac app for capturing a screenshot, marking it up and dragging the result into another app. The editor works locally, without an account. This is an early development build. The [feature specification](spec.md) also covers planned work.
+
+## Build and run
+
+Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. The package has no third-party dependencies. From the project directory, run `make run`. This builds, signs locally and opens `.build/MarkupMatic.app`. You can also open Package.swift in Xcode for development.
+
+| Command | Result |
+| --- | --- |
+| `make app` | Build a local app bundle, generate the icon and verify its ad hoc signature |
+| `make test` | Run XCTest, including clipboard tests on isolated pasteboards |
+| `make format` | Format the source, tests and icon script with swift-format |
+| `make app CONFIG=release` | Build an optimized, locally signed app |
+
+The app asks for Screen Recording access on the first capture. Opening files, drawing, pasting and exporting work without it. An ad hoc signature is for local development. Rebuilds may require macOS to authorize capture again.
+
+## First markup
+
+1. Click **Screen Snap**, open an image with ⌘O or paste a screenshot with ⌘V. You can draw directly on the white canvas too.
+2. Drag an arrow toward the target. Start typing to add a label at its tail. Press Esc to finish the label. Double-click to edit it again.
+3. Click an annotation to select it. Drag to move, use the arrow keys to nudge, Shift-click to add to the selection, or Command-drag a selection rectangle. Option-drag duplicates. Hold Control to start a mark over another object.
+4. Press ⇧⌘C to copy the full image, drag **Drag Me** into Finder, or use ⌘E to export in the format selected at the bottom of the window.
+
+### Clipboard
+
+| With the canvas focused | Result |
+| --- | --- |
+| ⌘C with selected annotations | Copy editable annotations for use in another MarkupMatic canvas |
+| ⌘X with selected annotations | Cut after a successful copy |
+| ⌘C without a selection or ⇧⌘C | Copy a full-size, flattened image for other apps |
+| ⌘V | Paste annotations or an image. Image input opens another window when the current document is in use. |
+
+While editing text, normal text shortcuts apply. The quick copy button always copies the full composite.
+
+### Annotating
+
+- Choose **Text** (⌥⌘T) and click where the words should appear. You can also type immediately after drawing an arrow. Return starts a new line. Click away, press Esc or press ⌘Return to finish.
+- Click a label once to move it. The side grips change wrapping. The lower-right dot scales the type. The **a** above the selection toggles a contrasting outline. Double-click a word to put the caret there.
+- Tools with a small triangle show their alternatives in the left toolbar. You can draw immediately with the displayed tool. Choose the pin to keep alternatives visible while you work. Use the back arrow to return to the main tools.
+- Color and size work on the selected mark or a label you are typing. ⌥⌘1 through ⌥⌘5 select a size.
+- Click a stamp to show its controls. Drag **+** around the ring to aim the pointer. Click **a**, then type to replace the default caption. Click away or press Return to finish. The next click on empty canvas places another stamp if the Stamp tool is still active.
+
+### Crop and resize
+
+Choose **Crop** (⌥⌘K) to start with the whole image. Drag any corner or edge, or drag across the full image to draw a smaller crop. Drag inside the smaller frame to move it. Option-drag draws a new one. Enter exact pixel dimensions above the image and use Tab to switch fields.
+
+Switch to **Resize** or choose **Image → Resize** to scale the whole image and its annotations together. Set either dimension, use the slider or step with **−** and **+**. Click the percentage to reset to 100%. Switching modes clears the previous preview.
+
+The bottom bar shows the original dimensions until you click **Apply** or press Return. **Cancel** or Esc restores the previous tool and view. ⌘Z undoes an applied change.
+
+### Files and capture
+
+- ⌘S saves a local editable `.markupmatic` project. Version 1 is a binary property list with the canvas size, optional source PNG and ordered annotation records. **Projects contain the source image.** Export an image for sharing. Pixelation provides visual obscuring and can leave details recognizable.
+- The **Capture** menu exposes all six capture commands. Menu capture is a delayed display snapshot, so check the entire image before sharing. Settings includes an optional menu bar shortcut while the app runs. The shortcuts are in-app and may conflict with system screenshot shortcuts.
+
+## Current limits
+
+Capture on different monitors, promised-file drops and clipboard compatibility across other apps still need hands-on verification. System-wide hotkeys, a login helper and advanced capture sizing are still planned. Use the Image menu for manual expansion. File input and output are still images only. The current image size limit is 64 megapixels and 16,384 pixels on either side.
+
+## License
+
+MarkupMatic is available under the [MIT License](LICENSE).
