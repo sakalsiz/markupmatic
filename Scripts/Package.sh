@@ -88,6 +88,7 @@ else
   codesign --force --options runtime --sign - "$app"
 fi
 verify_app "$app" "$info"
+echo "Verified the app and embedded updater. Creating the disk image."
 
 # Use the modern diskutil command where available, and support older macOS hosts.
 if diskutil image create from --help 2>&1 | grep -F -- '--volumeName' >/dev/null; then

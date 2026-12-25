@@ -54,12 +54,28 @@ embed_sparkle() {
 verify_sparkle() {
   local bundle=$1 sdk=$2
   local target="$bundle/Contents/Frameworks/Sparkle.framework/Versions/B"
+  local binary="$bundle/Contents/MacOS/MarkupMatic"
+  local item archs
   codesign --verify --strict --deep "$bundle/Contents/Frameworks/Sparkle.framework"
   cmp "$bundle/Contents/Resources/Sparkle-LICENSE" "$sdk/LICENSE"
-  otool -L "$bundle/Contents/MacOS/MarkupMatic" | grep -F '@rpath/Sparkle.framework/Versions/B/Sparkle' >/dev/null
-  [[ ! -e "$target/XPCServices" ]]
+  if ! otool -L "$binary" | grep -F '@rpath/Sparkle.framework/Versions/B/Sparkle' >/dev/null; then
+    echo "The GitHub executable is missing its Sparkle dependency." >&2
+    return 1
+  fi
+  if ! otool -l "$binary" | grep -F 'path @executable_path/../Frameworks (offset ' >/dev/null; then
+    echo "The GitHub executable cannot locate the embedded framework at runtime." >&2
+    return 1
+  fi
+  if [[ -e "$target/XPCServices" ]]; then
+    echo "Unexpected XPC services in the direct download." >&2
+    return 1
+  fi
   for item in Sparkle Autoupdate Updater.app/Contents/MacOS/Updater; do
-    [[ $(lipo -archs "$target/$item") == arm64 ]]
+    archs=$(lipo -archs "$target/$item")
+    if [[ $archs != arm64 ]]; then
+      echo "Expected arm64 only for $item. Found $archs." >&2
+      return 1
+    fi
   done
 }
 
