@@ -1,29 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
 
-final class ActionButton: NSButton {
-  var run: (NSButton) -> Void = { _ in }
-  init(
-    _ label: String, _ symbol: String? = nil, showTitle: Bool = false,
-    run: @escaping (NSButton) -> Void
-  ) {
-    super.init(frame: .zero)
-    self.run = run
-    target = self
-    action = #selector(performClickAction)
-    title = label
-    toolTip = label
-    setAccessibilityLabel(label)
-    if let symbol, let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: label) {
-      image = icon
-      imagePosition = showTitle ? .imageLeading : .imageOnly
-    }
-    bezelStyle = .rounded
-  }
-  required init?(coder: NSCoder) { fatalError() }
-  @objc private func performClickAction() { run(self) }
-}
-
 final class PanelView: NSView {
   var onLayout: (() -> Void)?
   override var isFlipped: Bool { true }
@@ -35,25 +12,30 @@ final class PanelView: NSView {
 
 final class FileDrag: NSView, NSDraggingSource, NSFilePromiseProviderDelegate {
   weak var editor: Editor?
+  override var isFlipped: Bool { true }
   struct Snapshot {
     let name: String
     let bytes: Data
   }
   override func draw(_ dirtyRect: NSRect) {
-    let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 12, yRadius: 12)
-    NSColor.controlBackgroundColor.setFill()
-    pill.fill()
-    NSColor.separatorColor.setStroke()
-    pill.stroke()
-    let label = "⠿   Drag Me    " + (editor?.format.rawValue.uppercased() ?? "PNG")
-    let attrs: [NSAttributedString.Key: Any] = [
-      .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-      .foregroundColor: NSColor.labelColor,
-    ]
-    let sz = (label as NSString).size(withAttributes: attrs)
-    (label as NSString).draw(
-      at: CGPoint(x: (bounds.width - sz.width) / 2, y: (bounds.height - sz.height) / 2),
-      withAttributes: attrs)
+    let ink = EditorChrome.plate(bounds, radius: 16)
+    let y = bounds.midY
+    NSColor.secondaryLabelColor.setFill()
+    for x: CGFloat in [17, 21] {
+      for row in -1...1 {
+        let dot = CGRect(x: x - 1, y: y + CGFloat(row * 4) - 1, width: 2, height: 2)
+        NSBezierPath(ovalIn: dot).fill()
+      }
+    }
+    EditorChrome.label(
+      "Drag Me", font: .systemFont(ofSize: 12, weight: .semibold),
+      ink: ink, at: CGPoint(x: 58, y: y))
+    let tag = CGRect(x: 93, y: y - 10, width: 43, height: 20)
+    EditorChrome.accent(NSBezierPath(roundedRect: tag, xRadius: 7, yRadius: 7))
+    let format = editor?.format.rawValue.uppercased() ?? "PNG"
+    EditorChrome.label(
+      format, font: .systemFont(ofSize: 10, weight: .bold), ink: .white,
+      at: tag.center)
   }
   override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
   override func mouseDown(with event: NSEvent) {}
@@ -66,7 +48,8 @@ final class FileDrag: NSView, NSDraggingSource, NSFilePromiseProviderDelegate {
       let provider = NSFilePromiseProvider(fileType: fmt.type.identifier, delegate: self)
       provider.userInfo = Snapshot(
         name: editor.fileName + "." + fmt.rawValue,
-        bytes: try fmt.encode(img, quality: editor.quality))
+        bytes: try fmt.encode(
+          img, quality: editor.quality, pixelScale: editor.canvas.art.pixelScale))
       let item = NSDraggingItem(pasteboardWriter: provider)
       let ratio = min(130 / CGFloat(img.width), 100 / CGFloat(img.height))
       let size = CGSize(width: CGFloat(img.width) * ratio, height: CGFloat(img.height) * ratio)
@@ -105,8 +88,8 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
   let scroll = NSScrollView()
   private let root = PanelView()
   private let name = NSTextField(string: "Untitled")
-  private let zoom = NSPopUpButton()
-  private let types = NSPopUpButton()
+  private let zoom = EditorPicker("Zoom", symbol: "magnifyingglass")
+  private let types = EditorPicker("Export format")
   private let status = NSTextField(labelWithString: "")
   private let drag = FileDrag()
   let cropControls = CropControls(frame: .zero)
@@ -128,19 +111,24 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     return text.isEmpty ? "Untitled" : text
   }
 
-  init(app: App) {
+  init(app: App, relativeTo previous: NSWindow? = nil) {
     self.app = app
+    let blank = Artwork()
     let w = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 990, height: 710),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
+      contentRect: NSRect(origin: .zero, size: EditorLayout.contentSize(for: blank.pointSize)),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
+      defer: false,
+      screen: previous?.screen ?? NSScreen.main
     )
     super.init(window: w)
     w.isReleasedWhenClosed = false
     w.delegate = self
-    w.contentMinSize = CGSize(width: 710, height: 520)
+    w.contentMinSize = EditorLayout.minimum
     w.contentView = root
     w.center()
-    w.setFrame(w.constrainFrameRect(w.frame, to: w.screen), display: false)
+    if let frame = previous?.frame {
+      _ = w.cascadeTopLeft(from: CGPoint(x: frame.minX + 22, y: frame.maxY - 22))
+    }
     canvas.editor = self
     drag.editor = self
     scroll.hasVerticalScroller = true
@@ -151,41 +139,58 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     scroll.documentView = canvas
     canvas.registerForDraggedTypes([.fileURL, .png, .tiff, Clipboard.objects])
     build()
-    load(Artwork(), title: "Untitled", dirty: false)
+    load(blank, title: "Untitled", dirty: false)
   }
   required init?(coder: NSCoder) { fatalError() }
   func load(_ art: Artwork, title: String, dirty: Bool, project: URL? = nil) {
     projectURL = project
     projectDate = project.flatMap(modified)
     name.stringValue = title
+    if let w = window, let screen = w.screen ?? NSScreen.main,
+      !w.styleMask.contains(.fullScreen), (w.tabbedWindows?.count ?? 1) <= 1
+    {
+      let frame = EditorLayout.frame(
+        for: art.pointSize, blank: art.base == nil && project == nil, centeredAt: w.frame.center,
+        visibleFrame: screen.visibleFrame,
+        titleHeight: w.frame.height - w.contentRect(forFrameRect: w.frame).height)
+      if w.frame != frame { w.setFrame(frame, display: false) }
+    }
+    root.layoutSubtreeIfNeeded()
     canvas.load(art, dirty: dirty)
     window?.makeFirstResponder(canvas)
   }
   private func build() {
-    let snap = ActionButton("Screen Snap", "viewfinder", showTitle: true) { [weak self] _ in
+    let snap = ActionButton(
+      "Screen Snap", "viewfinder", showTitle: true, style: .primary,
+      segment: .leading
+    ) { [weak self] _ in
       self?.app.capture.start(.region)
     }
-    snap.bezelColor = NSColor(rgb: 0xe34c36)
-    let more = ActionButton("Capture options", "chevron.down") { [weak self] button in
+    let more = ActionButton("Capture options", "chevron.down", style: .primary, segment: .trailing)
+    { [weak self] button in
       self?.app.captureMenu.popUp(
         positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
     }
-    let open = ActionButton("Open Image", "folder") { [weak self] _ in self?.app.pickFile() }
-    let paste = ActionButton("Paste", "clipboard") { [weak self] _ in self?.canvas.accept(.general)
+    let open = ActionButton("Open Image", "folder", segment: .leading) { [weak self] _ in
+      self?.app.pickFile()
     }
-    let copy = ActionButton("Copy Image", "doc.on.doc") { [weak self] _ in
+    let paste = ActionButton("Paste", "clipboard", segment: .trailing) { [weak self] _ in
+      self?.canvas.accept(.general)
+    }
+    let copy = ActionButton("Copy Image", "doc.on.doc", segment: .leading) { [weak self] _ in
       self?.canvas.copyMarks(true)
     }
-    let share = ActionButton("Share", "square.and.arrow.up") { [weak self] button in
+    let share = ActionButton("Share", "square.and.arrow.up", segment: .trailing) {
+      [weak self] button in
       guard let self else { return }
       canvas.finishText()
       do {
-        let image = NSImage(cgImage: try canvas.art.rendered(), size: canvas.art.size)
+        let image = NSImage(cgImage: try canvas.art.rendered(), size: canvas.art.pointSize)
         NSSharingServicePicker(items: [image]).show(
           relativeTo: button.bounds, of: button, preferredEdge: .minY)
       } catch { report(error) }
     }
-    let discard = ActionButton("Discard", "trash") { [weak self] _ in
+    let discard = ActionButton("Discard", "trash", style: .discard) { [weak self] _ in
       guard let self, canClose() else { return }
       load(Artwork(), title: "Untitled", dirty: false)
     }
@@ -193,7 +198,6 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     rail.editor = self
     root.addSubview(rail)
     zoom.addItems(withTitles: ["Fit", "25%", "50%", "100%", "200%", "400%", "Custom"])
-    zoom.font = .systemFont(ofSize: 11)
     zoom.target = self
     zoom.action = #selector(pickZoom)
     types.addItems(withTitles: formats.map { "." + $0.rawValue })
@@ -201,6 +205,7 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     types.action = #selector(pickType)
     drag.toolTip = "Drag the current image to Finder or another app"
     name.delegate = self
+    name.setAccessibilityLabel("File name")
     name.isBordered = false
     name.drawsBackground = false
     name.lineBreakMode = .byTruncatingMiddle
@@ -220,25 +225,29 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
       {
         v.frame = CGRect(x: floor(x), y: floor(y), width: floor(width), height: floor(height))
       }
-      place(open, 10, 7, 40)
-      place(paste, 52, 7, 40)
-      place(snap, w / 2 - 90, 7, 141)
-      place(more, w / 2 + 51, 7, 39)
-      place(copy, w - 136, 7, 40)
-      place(share, w - 94, 7, 40)
-      place(discard, w - 52, 7, 40)
+      let bar = EditorLayout.bar
+      let side = EditorLayout.rail
+      let y = (bar - 34) / 2
+      place(open, 10, y, 41, 34)
+      place(paste, 51, y, 41, 34)
+      place(snap, w / 2 - 89, y - 1, 140, 36)
+      place(more, w / 2 + 51, y - 1, 38, 36)
+      place(copy, w - 138, y, 41, 34)
+      place(share, w - 97, y, 41, 34)
+      place(discard, w - 51, y, 41, 34)
       let header: CGFloat = cropControls.isHidden ? 0 : 54
       let footer: CGFloat = cropControls.footer.isHidden ? 0 : 44
-      place(cropControls, 57, 44, w - 57, header)
-      place(cropControls.footer, 57, h - 44 - footer, w - 57, footer)
-      place(scroll, 57, 44 + header, w - 57, h - 88 - header - footer)
-      place(rail, 0, 44, 57, h - 88)
-      let left = min(330, w / 2 - 85)
-      place(zoom, 6, h - 36, 104)
-      place(name, 114, h - 30, left - 189, 19)
-      place(types, left - 75, h - 36, 75)
-      place(drag, w / 2 - 73, h - 39, 146, 34)
-      place(status, w - 244, h - 30, 226, 19)
+      place(cropControls, side, bar, w - side, header)
+      place(cropControls.footer, side, h - bar - footer, w - side, footer)
+      place(scroll, side, bar + header, w - side, h - 2 * bar - header - footer)
+      place(rail, 0, bar, side, h - 2 * bar)
+      let left = min(372, w / 2 - 86)
+      let center = h - bar / 2
+      place(zoom, 10, center - 16, 104, 32)
+      place(name, 120, center - 8, left - 192, 18)
+      place(types, left - 68, center - 16, 68, 32)
+      place(drag, w / 2 - 73, center - 18, 146, 36)
+      place(status, w - 240, center - 7, 224, 18)
       canvas.reflow()
     }
   }
@@ -247,15 +256,20 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     if window?.title != title { window?.title = title }
     window?.isDocumentEdited = canvas.dirty
     let size = canvas.art.size
-    let info = "\(Int(size.width)) × \(Int(size.height))"
+    let info =
+      "\(Int(size.width)) × \(Int(size.height))" + (canvas.art.pixelScale == 2 ? "  Hi-Res" : "")
     if status.stringValue != info { status.stringValue = info }
     cropControls.update(canvas.cropSession)
     zoom.isEnabled = canvas.cropSession == nil
     name.isEnabled = canvas.cropSession == nil
-    let factor = "\(Int((canvas.scale*100).rounded()))%"
+    let percent = Int((canvas.zoomFactor * 100).rounded())
+    let factor = "\(percent)%"
     let fitLabel = canvas.fitting ? "Fit " + factor : "Fit"
-    if zoom.item(at: 0)?.title != fitLabel { zoom.item(at: 0)?.title = fitLabel }
-    let preset = [25, 50, 100, 200, 400].firstIndex(of: Int((canvas.scale * 100).rounded()))
+    if zoom.item(at: 0)?.title != fitLabel {
+      zoom.item(at: 0)?.title = fitLabel
+      zoom.needsDisplay = true
+    }
+    let preset = [25, 50, 100, 200, 400].firstIndex(of: percent)
     let index = canvas.fitting ? 0 : preset.map { $0 + 1 } ?? 6
     zoom.item(at: 6)?.isHidden = index != 6
     if index == 6 { zoom.item(at: 6)?.title = factor }
@@ -287,15 +301,6 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     canvas.restyleLabel(color: rgb)
     canvas.change("Color") { doc in for i in canvas.selected { doc.marks[i].rgb = rgb } }
   }
-  func setSize(_ i: Int) {
-    let size = AnnotationRail.sizes[i]
-    canvas.width = size
-    canvas.restyleLabel(size: size)
-    canvas.change("Size", expanding: canvas.selected) { doc in
-      for i in canvas.selected { doc.marks[i].width = size }
-    }
-  }
-
   func report(_ error: Error) { NSAlert(error: error).runModal() }
   func export() {
     canvas.finishText()
@@ -376,6 +381,7 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     }
   }
   func windowShouldClose(_ sender: NSWindow) -> Bool { canClose() }
+  func windowDidBecomeMain(_ notification: Notification) { rail.update(canvas) }
   func windowWillClose(_ notification: Notification) {
     app.editors.removeAll { $0 === self }
   }

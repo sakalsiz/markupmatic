@@ -36,7 +36,7 @@ sdkVersion=$(xcrun --sdk macosx --show-sdk-version)
   # -g can produce intermediate Swift module files in the current directory.
   sourceDir="$PWD/Sources/MarkupMatic"
   cd "$work"
-  xcrun swiftc -parse-as-library -module-name MarkupMatic -swift-version 5 -O -g \
+  xcrun swiftc -parse-as-library -module-name MarkupMatic -swift-version 5 -O -g -D MARKUPMATIC_APP_STORE \
     -whole-module-optimization -sdk "$sdk" -target "arm64-apple-macos$minimum" \
     "$sourceDir"/*.swift -o MarkupMatic
 )
@@ -46,6 +46,10 @@ bin="$app/Contents/MacOS/MarkupMatic"
 xcrun strip -S -x "$bin"
 chmod 755 "$bin"
 [[ $(lipo -archs "$bin") == arm64 ]]
+if [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]] || otool -L "$bin" | grep -q 'Sparkle.framework'; then
+  echo "Unexpected direct updater in the Mac App Store build." >&2
+  exit 1
+fi
 if LC_ALL=C grep -aqF '/Users/' "$bin"; then echo "Unexpected local path." >&2; exit 1; fi
 
 # Compile the same icon artwork as the direct download into a Mac asset catalog.

@@ -20,7 +20,7 @@ final class ArtworkTests: XCTestCase {
     let label = Mark(tool: .text, a: position, b: position, width: 16, text: "Meet", outlined: true)
     let image = try Artwork.raster(CGSize(width: 240, height: 160)) { _ in label.paint() }
     let pixels = NSBitmapImageRep(cgImage: image)
-    // At 64 pt the 15% outline extends about 5 pixels. Ignore the soft shadow.
+    // At 64 pt the 20% outline extends about 6 pixels. Ignore the soft shadow.
     var hasWhiteOutline = false
     var firstSolidRow = pixels.pixelsHigh
     for y in 0..<pixels.pixelsHigh {
@@ -56,8 +56,8 @@ final class ArtworkTests: XCTestCase {
     XCTAssertNotNil(board.data(forType: .png))
     XCTAssertNotNil(board.data(forType: .tiff))
     guard case .image(let image) = try Clipboard.read(board) else { return XCTFail() }
-    XCTAssertEqual(image.pixelSize, art.size)
-    let rep = NSBitmapImageRep(cgImage: image)
+    XCTAssertEqual(image.size, art.size)
+    let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(image.base))
     XCTAssertGreaterThan(rep.colorAt(x: 30, y: 31)?.alphaComponent ?? 0, 0.7)
   }
   func testProjectAndCrop() throws {
@@ -138,7 +138,7 @@ final class ArtworkTests: XCTestCase {
     let art = try sample()
     board.setData(try art.export(.png), forType: .png)
     guard case .image(let image) = try Clipboard.read(board) else { return XCTFail() }
-    XCTAssertEqual(image.pixelSize, art.size)
+    XCTAssertEqual(image.size, art.size)
     board.clearContents()
     board.setString("https://example.com/image.png", forType: .URL)
     XCTAssertThrowsError(try Clipboard.read(board))

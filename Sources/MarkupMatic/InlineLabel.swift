@@ -130,6 +130,12 @@ final class InlineLabel: NSView, NSTextViewDelegate {
     let isStamp = value.tool == .stamp
     let start = isStamp ? value.captionOrigin : value.a
     let font = isStamp ? value.captionFont : value.font
+    if !isStamp {
+      // Match the committed glyph weight without putting styling into undo,
+      // the pasteboard or the user's text selection.
+      let range = NSRange(location: 0, length: field.string.utf16.count)
+      layout.addTemporaryAttribute(.strokeWidth, value: value.textStroke, forCharacterRange: range)
+    }
     container.containerSize = CGSize(width: value.wrap ?? 100_000, height: 100_000)
     layout.ensureLayout(for: container)
     let used = layout.usedRect(for: container)

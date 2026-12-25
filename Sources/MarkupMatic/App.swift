@@ -15,6 +15,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   var editors: [Editor] = []
   lazy var capture = Capture(self)
   let captureMenu = NSMenu(title: "Capture")
+  private let updates = Updates()
   private var statusItem: NSStatusItem?
   var current: Editor? {
     (NSApp.keyWindow?.windowController as? Editor)
@@ -50,28 +51,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
     return opened
   }
-  private func create() -> Editor {
-    let previous = current?.window?.frame
-    let e = Editor(app: self)
+  private func create(show: Bool = true) -> Editor {
+    let e = Editor(app: self, relativeTo: current?.window)
     editors.append(e)
-    if let previous {
-      _ = e.window?.cascadeTopLeft(from: CGPoint(x: previous.minX + 22, y: previous.maxY - 22))
-    }
-    e.showWindow(nil)
-    e.window?.makeFirstResponder(e.canvas)
+    if show { e.showWindow(nil) }
     return e
   }
   private func destination(_ receiver: Editor?) -> Editor {
     // A Finder drop can arrive while another window (or another app) is key.
     let target = receiver ?? current ?? editors.first { $0.canvas.pristine }
     if let target, target.canvas.pristine { return target }
-    return create()
+    // Size the document before its first paint, without showing an empty window first.
+    return create(show: false)
   }
-  func receive(_ image: CGImage, title: String, in receiver: Editor? = nil) {
+  func receive(_ art: Artwork, title: String, in receiver: Editor? = nil) {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
     let e = destination(receiver)
-    e.load(Artwork(image: image), title: title + " " + formatter.string(from: Date()), dirty: true)
+    e.load(art, title: title + " " + formatter.string(from: Date()), dirty: true)
     e.showWindow(nil)
   }
   @objc func customColor(_ panel: NSColorPanel) { current?.setColor(panel.color.rgb) }
@@ -99,7 +96,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
     let data = try Data(contentsOf: url, options: .mappedIfSafe)
     let project = url.pathExtension.lowercased() == "markupmatic"
-    let art = try project ? Artwork.openProject(data) : Artwork(image: CGImage.read(data))
+    let art = try project ? Artwork.openProject(data) : Artwork(data: data)
     let e = destination(receiver)
     e.load(
       art, title: url.deletingPathExtension().lastPathComponent, dirty: false,
@@ -159,6 +156,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let opt: NSEvent.ModifierFlags = [.option, .command]
     let app = menu("MarkupMatic")
     add(app, "About MarkupMatic", "", [], #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+    updates.install(in: app)
     add(app, "Settings…", ",")
     app.addItem(.separator())
     add(app, "Hide MarkupMatic", "h", .command, #selector(NSApplication.hide(_:)))
@@ -201,7 +199,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       add(tools, tool.rawValue, tool.key, opt)
     }
     tools.addItem(.separator())
-    for i in 1...5 { add(tools, "Size \(i)", String(i), opt) }
+    for size in AnnotationSize.allCases {
+      add(tools, "Size \(size.rawValue)", String(size.rawValue), opt)
+    }
     add(tools, "Text Outline")
     let cap = menu("Capture", captureMenu)
     add(cap, CaptureMode.region.rawValue, "5", shift)
@@ -301,8 +301,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       e.select(t)
       return
     }
-    if name.hasPrefix("Size "), let n = Int(name.suffix(1)) {
-      e.setSize(n - 1)
+    if name.hasPrefix("Size "), let n = Int(name.suffix(1)), let size = AnnotationSize(rawValue: n)
+    {
+      c.setSize(size)
       return
     }
     do {
@@ -311,8 +312,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       case "Save Project As…": e.save(as: true)
       case "Export…": e.export()
       case "Print…":
-        let view = NSImageView(image: NSImage(cgImage: try c.art.rendered(), size: c.art.size))
-        view.frame = c.art.rect
+        let view = NSImageView(image: NSImage(cgImage: try c.art.rendered(), size: c.art.pointSize))
+        view.frame = CGRect(origin: .zero, size: c.art.pointSize)
         let info = NSPrintInfo.shared.copy() as! NSPrintInfo
         info.horizontalPagination = .fit
         info.verticalPagination = .fit
@@ -321,8 +322,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       case "Clear All Annotations":
         c.selectAll(nil)
         c.deleteSelection()
-      case "Zoom In": c.zoom(c.scale * 1.25)
-      case "Zoom Out": c.zoom(c.scale / 1.25)
+      case "Zoom In": c.zoom(c.zoomFactor * 1.25)
+      case "Zoom Out": c.zoom(c.zoomFactor / 1.25)
       case "Actual Size": c.zoom(1)
       case "Fit in Window": c.zoom(nil)
       default: try transform(name, on: c)
@@ -384,6 +385,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let field = NSTextField(string: String(defaults.integer(forKey: "delay")))
     stack.addArrangedSubview(
       NSStackView(views: [NSTextField(labelWithString: "Capture delay (1–30 seconds)"), field]))
+    let applyUpdates = updates.addSettings(to: stack)
     stack.frame.size = stack.fittingSize
     alert.accessoryView = stack
     alert.addButton(withTitle: "Done")
@@ -391,6 +393,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     if alert.runModal() == .alertFirstButtonReturn {
       for (i, o) in options.enumerated() { defaults.set(checks[i].state == .on, forKey: o.0) }
       defaults.set(min(30, max(1, field.integerValue)), forKey: "delay")
+      applyUpdates()
       updateStatusItem()
     }
   }

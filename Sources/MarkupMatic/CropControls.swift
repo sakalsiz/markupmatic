@@ -1,10 +1,31 @@
 import AppKit
 
+private final class CropModes: NSSegmentedControl {
+  override var isFlipped: Bool { true }
+  override func draw(_ dirtyRect: NSRect) {
+    let track = NSBezierPath(roundedRect: bounds.insetBy(dx: 0, dy: 1), xRadius: 10, yRadius: 10)
+    NSColor.black.withAlphaComponent(0.28).setFill()
+    track.fill()
+    NSColor.white.withAlphaComponent(0.10).setStroke()
+    track.stroke()
+    let width = bounds.width / CGFloat(segmentCount)
+    for i in 0..<segmentCount {
+      let rect = CGRect(x: CGFloat(i) * width, y: 0, width: width, height: bounds.height)
+      let selected = isSelected(forSegment: i)
+      if selected { EditorChrome.plate(rect, radius: 8) }
+      EditorChrome.iconLabel(
+        label(forSegment: i) ?? "", image: image(forSegment: i),
+        font: .systemFont(ofSize: 12, weight: .semibold),
+        ink: selected ? .white : .secondaryLabelColor, at: rect.center)
+    }
+  }
+}
+
 // Both modes share the same dimension fields. The scale control sits below the image.
 final class CropControls: NSView, NSTextFieldDelegate {
   weak var canvas: Canvas?
   override var isFlipped: Bool { true }
-  private let modes = NSSegmentedControl(
+  private let modes = CropModes(
     labels: ["Crop", "Resize"], trackingMode: .selectOne, target: nil, action: nil)
   private let widthField = NSTextField()
   private let heightField = NSTextField()
@@ -13,7 +34,8 @@ final class CropControls: NSView, NSTextFieldDelegate {
   private lazy var cancel = ActionButton("Cancel", "xmark", showTitle: true) { [weak self] _ in
     self?.canvas?.cancelCrop()
   }
-  private lazy var apply = ActionButton("Apply", "checkmark", showTitle: true) { [weak self] _ in
+  private lazy var apply = ActionButton("Apply", "checkmark", showTitle: true, style: .primary) {
+    [weak self] _ in
     self?.canvas?.applyCrop()
   }
 
@@ -57,7 +79,6 @@ final class CropControls: NSView, NSTextFieldDelegate {
     errorLabel.alignment = .center
     errorLabel.textColor = .systemOrange
     errorLabel.font = .systemFont(ofSize: 11)
-    apply.bezelColor = NSColor(rgb: 0xe34c36)
     for v: NSView in [modes, widthField, times, heightField, cancel, apply, errorLabel] {
       addSubview(v)
     }
@@ -65,6 +86,7 @@ final class CropControls: NSView, NSTextFieldDelegate {
     slider.target = self
     slider.action = #selector(slide)
     slider.isContinuous = true
+    slider.trackFillColor = NSColor(rgb: 0xed4f3b)
     slider.setAccessibilityLabel("Resize scale")
     percent.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     percent.toolTip = "Reset to original size"
@@ -84,7 +106,7 @@ final class CropControls: NSView, NSTextFieldDelegate {
   override func layout() {
     super.layout()
     let x = floor(bounds.midX)
-    modes.frame = CGRect(x: 17, y: 12, width: 166, height: 28)
+    modes.frame = CGRect(x: 17, y: 10, width: 166, height: 30)
     widthField.frame = CGRect(x: x - 86, y: 13, width: 76, height: 23)
     times.frame = CGRect(x: x - 10, y: 16, width: 20, height: 18)
     heightField.frame = CGRect(x: x + 10, y: 13, width: 76, height: 23)

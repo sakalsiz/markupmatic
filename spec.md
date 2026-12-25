@@ -58,7 +58,9 @@ The rail order is **Arrow → Text → Shapes → Draw → Stamps → Pixelate �
 ### Color, size and selection
 
 - **Tested** — The palette runs red, orange, yellow, green, blue, pink, white and black, then a custom-color control. Preserve the quick choices, current-color indicator and pin. Keep the commonly used red and pink easy to reach.
-- **Listed** — Five sizes from smallest through largest. Show visual samples. **Proposed** — Apply changes to the selection when present, otherwise to the active drawing tool. Disable controls that do not apply to the selected object. Remember the last useful settings per tool.
+- **Tested** — Smallest through Largest give lines, markers and shape outlines widths of 1, 3, 7, 15 and 31 pixels on a standard image. Highlighters use twice those widths. On a 144 dpi Retina image each stroke doubles in source pixels, regardless of zoom. Arrows have a tapered shaft and a separate size scale with a shorter head for short arrows.
+- New labels, including text typed after an arrow, start in Helvetica Bold with a contrasting outline and a small downward shadow. The five presets are 12, 18, 24, 36 and 48 points. Preserve individual plain labels when editing, copying or reopening them.
+- **Proposed** — Remember the last stroke setting across images. Keep text, stamp and pixelation sizes independent. Apply size changes to a selection using each mark’s own tool. Show five distinct samples on the rail.
 - **Tested** — Click an existing annotation directly even when another drawing tool is active. Show contextual handles, allow keyboard nudging and support Select All. Selection enables Cut and Delete. Named undo entries distinguish creation, nudge, stamp tail changes and canvas expansion.
 - **Listed** — Cut, Copy, Copy Image, Paste, Delete, Select All and Clear All Annotations. **Proposed** — Preserve editable object copies inside MarkupMatic. Copy Image always sends a flattened composite, even with one item selected. Clear All keeps the source and is undoable. Use Esc to back out of the innermost operation first.
 - **Proposed** — Move and restyle without flattening. Support Shift-click multi-selection, drag selection, larger Shift-arrow nudges and Option-drag duplication. Verify original modifier behavior before freezing these mappings. Do not intercept text-editing shortcuts while a caret is active.
@@ -67,6 +69,8 @@ The rail order is **Arrow → Text → Shapes → Draw → Stamps → Pixelate �
 
 | Area | Expected behavior |
 | --- | --- |
+| Window | Open a 1200 × 800 blank at 100% when the screen allows. Resize on image paste, capture and open using point dimensions and the visible area of the current display. Preserve the window during edits, zoom, annotation paste, full screen and tabbed work. |
+| Controls | Group Open and Paste together and Copy and Share together. Use a coral split button for capture, labeled zoom and format menus, and a matching format badge on Drag Me. Keep native keyboard and accessibility behavior. |
 | Zoom | **Listed** — Zoom In, Zoom Out, 25%, 50%, 100%, 200%, 400% and Fit in Window. The lower-left picker duplicates the View menu. **Proposed** — Pan when zoomed, support trackpad magnification, and keep zoom independent of export dimensions. |
 | Expand | **Tested** — Four edge controls. One vertical expansion changed 512 × 512 to 512 × 690. Undo restored 512 × 512 and redo restored 512 × 690. Treat the delta as an observation, not a universal constant. **Listed** — Auto-expand is switchable. **Proposed** — Add margin when annotations extend beyond an edge and preserve all relative positions. |
 | Crop | **Tested** — Fit the full image on entry with a white perimeter, corner brackets, midpoint grips and a dark mask outside the crop. Keep editable width × height, Cancel and Apply above the image. A corner drag previewed 404 × 418 while the bottom bar still read 512 × 512. Switching to Resize reset the pending crop. **Proposed** — Keep drag-to-crop from the full frame, move a smaller crop from inside, and support Option-drag to redraw. Tab switches dimensions. Esc cancels and Return applies in a single undo step. |
@@ -111,6 +115,8 @@ The mappings below come from the installed menu definitions, cross-checked again
 **Settings baseline** — Arrowhead at end, type-to-create on, auto-expand on, advanced capture options on, timed delay five seconds, keep helper running off, launch helper at login off. These were the values visible during inspection. Offer customizable capture shortcuts separately.
 
 ## 7. Build order and acceptance checks
+
+**Software updates** — Show the distribution channel in Settings. Offer manual checks, notifications and automatic installation on signed GitHub downloads. Require a valid signed feed for this bundle and a verified package. The Mac App Store build delegates updates to Apple. Local previews leave update checks disabled.
 
 **First working version** — One complete workflow through region capture, open or paste, arrow, immediate typing, selection, undo, pixelation, PNG/JPG drag-out, Copy Image and Export. Prove the interactions before polishing secondary commands.
 

@@ -9,6 +9,72 @@ final class InlineLabelTests: XCTestCase {
   }
   private let frame = CGRect(x: 0, y: 0, width: 1200, height: 800)
 
+  @MainActor
+  func testNewTextIsShadowedAndPlainIsPerLabel() throws {
+    _ = NSApplication.shared
+    let canvas = Canvas(frame: frame)
+    canvas.load(Artwork(), dirty: false)
+    let mark = canvas.newMark(.text, at: frame.center)
+    XCTAssertTrue(mark.outlined)
+    XCTAssertEqual(mark.font.fontName, "Helvetica-Bold")
+    canvas.beginText(mark)
+    let editing = try XCTUnwrap(canvas.editing)
+    editing.field.string = "Check this"
+    editing.position()
+    XCTAssertEqual(editing.field.font, mark.font)
+    XCTAssertTrue(editing.draft.outlined)
+    canvas.toggleOutline()
+    canvas.finishText()
+    XCTAssertEqual(canvas.art.marks.first?.outlined, false)
+    XCTAssertTrue(canvas.newMark(.text, at: .zero).outlined)
+    XCTAssertFalse(canvas.newMark(.stamp, at: .zero).outlined)
+    canvas.selected = [0]
+    canvas.toggleOutline()
+    XCTAssertEqual(canvas.art.marks.first?.outlined, true)
+    canvas.edits.undo()
+    XCTAssertEqual(canvas.art.marks.first?.outlined, false)
+
+    // The new face and the original font both survive a project round trip.
+    var mixed = canvas.art
+    mixed.marks.append(label)
+    let reopened = try Artwork.openProject(mixed.project())
+    XCTAssertEqual(reopened.marks, mixed.marks)
+    XCTAssertEqual(reopened.marks[0].font, mark.font)
+    XCTAssertEqual(reopened.marks[1].font, NSFont.systemFont(ofSize: 24, weight: .semibold))
+  }
+
+  func testFiveFontSizesAndCompactShadowBelowTheOutline() throws {
+    for scale: CGFloat in [1, 2] {
+      var art = Artwork(pixelScale: scale)
+      art.size = CGSize(width: 90 * scale, height: 95 * scale)
+      let origin = CGPoint(x: 18 * scale, y: 18 * scale)
+      var mark = Mark(
+        tool: .text, a: origin, b: origin, rgb: 0xff2600, text: "H",
+        outlined: true, textFace: .helveticaBold)
+      for (size, points) in zip(AnnotationSize.allCases, [12, 18, 24, 36, 48]) {
+        size.apply(to: &mark, pixelScale: scale)
+        XCTAssertEqual(mark.font.pointSize, CGFloat(points) * scale)
+      }
+      art.marks = [mark]
+      let pixels = NSBitmapImageRep(cgImage: try art.rendered())
+      var red = [Int]()
+      var shadow = [Int]()
+      // Sample through the left stem of a large H on a white background.
+      var channels = [Int](repeating: 0, count: pixels.samplesPerPixel)
+      for y in 0..<pixels.pixelsHigh {
+        pixels.getPixel(&channels, atX: Int(25 * scale), y: y)
+        if channels[0] - channels[2] > 125 { red.append(y) }
+        if channels[0] < 239 && abs(channels[0] - channels[2]) < 4 { shadow.append(y) }
+      }
+      let baseline = try XCTUnwrap(red.last)
+      let first = try XCTUnwrap(shadow.first)
+      let last = try XCTUnwrap(shadow.last)
+      XCTAssertEqual(CGFloat(red.count) / scale, 36, accuracy: 1.5)
+      XCTAssertEqual(CGFloat(first - baseline) / scale, 5, accuracy: 1.5)
+      XCTAssertLessThanOrEqual(CGFloat(last - first) / scale, 5)
+    }
+  }
+
   func testWrappingFromEitherSideAndScaling() {
     let old = label
     let box = old.textBounds
@@ -131,7 +197,7 @@ final class InlineLabelTests: XCTestCase {
     guard case .image(let image) = try Clipboard.read(board) else { return XCTFail() }
     var expected = Artwork()
     expected.marks = [label]
-    XCTAssertEqual(try Format.png.encode(image), try expected.export(.png))
+    XCTAssertEqual(try Format.png.encode(XCTUnwrap(image.base)), try expected.export(.png))
   }
 
   func testTypingAfterAnArrowKeepsTheLabelBeyondItsTail() {

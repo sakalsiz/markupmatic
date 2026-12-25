@@ -17,6 +17,12 @@ You choose where to save files and when to copy, print, drag or share content. Y
 
 Close an unsaved window to discard its edits. To delete saved content, remove the files and any copies you made, including copies in synced folders or backups. Clear copied content by replacing it on the clipboard. The developer has no server-side copy to delete.
 
+## Software updates
+
+In GitHub builds with the updater, checking for updates contacts GitHub Releases to fetch a signed list of updates. This happens when you choose **Check for Updates** or opt into automatic checks. GitHub receives normal connection information such as your IP address and the app version. The updater fetches the app package when you request it or enable automatic installation. Your images, annotations and clipboard contents stay on your Mac during these checks. To turn off scheduled checks, choose **Check manually** in MarkupMatic Settings.
+
+Apple manages updates for Mac App Store installations. Those builds do not contact GitHub to check for updates.
+
 ## Contact
 
 Use [MarkupMatic support](https://github.com/sakalsiz/markupmatic/blob/main/SUPPORT.md) for questions or feedback. GitHub issues are public. Never include private images, projects, or credentials. GitHub handles information you submit under its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).

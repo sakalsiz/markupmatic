@@ -60,8 +60,18 @@ jobs:
       - name: Run release tests
         run: swift test -c release --arch arm64
 
+      - name: Verify the Mac App Store build excludes the direct updater
+        run: |
+          swift build -c release --arch arm64 --scratch-path .build/store-check -Xswiftc -DMARKUPMATIC_APP_STORE
+          bin=.build/store-check/release/MarkupMatic
+          test "$(lipo -archs "$bin")" = arm64
+          if otool -L "$bin" | grep -F 'Sparkle.framework'; then exit 1; fi
+
       - name: Build and verify the preview DMG and ZIP
         run: make package
+
+      - name: Test update signatures with a temporary key
+        run: bash Scripts/TestUpdates.sh
 
       # Only an ad hoc preview crosses jobs. A public workflow artifact must
       # never contain the signed packages, Keychain, or notarization logs.
@@ -135,6 +145,12 @@ jobs:
           cmp MarkupMatic.app/Contents/Info.plist "$GITHUB_WORKSPACE/Resources/Info.plist"
           cmp MarkupMatic.app/Contents/Resources/LICENSE "$GITHUB_WORKSPACE/LICENSE"
 
+      - name: Verify a fresh copy of the pinned Sparkle distribution
+        run: |
+          source Scripts/Sparkle.sh
+          fetch_sparkle
+          extract_sparkle "$RUNNER_TEMP/sparkle"
+
       - name: Sign, notarize, staple and check Gatekeeper
         env:
           SIGNING_P12_BASE64: ${{ secrets.SIGNING_P12_BASE64 }}
@@ -144,7 +160,15 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: bash Scripts/SignForActions.sh
 
-      - name: Create a draft and verify all three asset digests
+      - name: Sign the stapled disk image and update feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          xcrun swift Scripts/UpdateFeed.swift sign ".build/dist/$VERSION" "$RUNNER_TEMP/sparkle/bin/sign_update"
+          cd ".build/dist/$VERSION"
+          shasum -a 256 -c SHA256SUMS.txt
+
+      - name: Create a draft and verify all four asset digests
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 Scripts/DraftRelease.py create

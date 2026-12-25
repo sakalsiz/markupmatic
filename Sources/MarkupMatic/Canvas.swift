@@ -18,10 +18,15 @@ final class Canvas: NSView {
   var tool = Tool.arrow
   var stamp = Stamp.rejected
   var rgb = 0xff321e
-  var width: CGFloat = 6
-  var scaleFactor: CGFloat = 1
+  var sizes = SizePreferences(defaults: .standard)
+  var activeSize: AnnotationSize {
+    guard let mark = focusedMark else { return sizes[tool] }
+    return .nearest(to: mark, pixelScale: art.pixelScale)
+  }
+  // scale maps pixels to view points. Zoom is relative to the image's native density.
+  private(set) var scale: CGFloat = 1
   var fitting = true
-  var scale: CGFloat { scaleFactor }
+  var zoomFactor: CGFloat { scale * art.pixelScale }
   private var previewSize: CGSize {
     if let cropSession, cropSession.mode == .resize { return cropSession.target }
     return art.size
@@ -175,6 +180,29 @@ final class Canvas: NSView {
     needsDisplay = true
     editor?.refresh()
   }
+  func setSize(_ size: AnnotationSize) {
+    let tools =
+      selected.isEmpty ? [editing?.mark.tool ?? tool] : selected.map { art.marks[$0].tool }
+    for target in Set(tools) { sizes[target] = size }
+    if let editing {
+      restyleLabel(size: size.width(for: editing.mark.tool, pixelScale: art.pixelScale))
+    }
+    change("Size", expanding: selected) { doc in
+      for i in selected { size.apply(to: &doc.marks[i], pixelScale: doc.pixelScale) }
+    }
+  }
+
+  func newMark(_ tool: Tool, at point: CGPoint) -> Mark {
+    var mark = Mark(tool: tool, a: point, b: point, rgb: rgb)
+    sizes[tool].apply(to: &mark, pixelScale: art.pixelScale)
+    mark.stamp = stamp
+    if tool == .text {
+      mark.outlined = true
+      mark.textFace = .helveticaBold
+    }
+    return mark
+  }
+
   func choose(_ t: Tool) {
     if t == .crop {
       beginCrop(.crop)
@@ -198,9 +226,10 @@ final class Canvas: NSView {
     }
     let available = scroll.contentSize
     if fitting {
-      let w = max(art.size.width, previewSize.width)
-      let h = max(art.size.height, previewSize.height)
-      scaleFactor = max(0.01, min(1, (available.width - 64) / w, (available.height - 64) / h))
+      let image = CGSize(
+        width: max(art.size.width, previewSize.width) / art.pixelScale,
+        height: max(art.size.height, previewSize.height) / art.pixelScale)
+      scale = max(0.01, EditorLayout.fitScale(for: image, in: available) / art.pixelScale)
     }
     setFrameSize(
       CGSize(
@@ -219,7 +248,7 @@ final class Canvas: NSView {
     let pixel = (anchor - offset) * (1 / scale)
     let relative = anchor - (clip?.bounds.origin ?? .zero)
     fitting = value == nil
-    scaleFactor = max(0.01, min(value ?? 1, 8))
+    scale = max(0.01, min(value ?? 1, 8)) / art.pixelScale
     reflow()
     if let clip {
       let desired =
@@ -233,7 +262,7 @@ final class Canvas: NSView {
   }
   override func magnify(with event: NSEvent) {
     guard cropSession == nil else { return }
-    zoom(scale * (1 + event.magnification), around: convert(event.locationInWindow, from: nil))
+    zoom(zoomFactor * (1 + event.magnification), around: convert(event.locationInWindow, from: nil))
   }
 
   override func draw(_ dirtyRect: NSRect) {
@@ -305,6 +334,15 @@ final class Canvas: NSView {
     if let marquee { outline(NSBezierPath(rect: marquee)) }
     c.restoreGState()
     if let mark = focusedMark { labelControls?.draw(for: mark) }
+    if let editing, editing.mark.tool == .text, editing.mark.outlined {
+      // TextKit handles the caret, selection and live ink. Paint its backing
+      // here so the outline can extend past the text field's bounds.
+      c.saveGState()
+      c.translateBy(x: offset.x, y: offset.y)
+      c.scaleBy(x: scale, y: scale)
+      editing.draft.paintText(scale: zoomFactor, outlineOnly: true)
+      c.restoreGState()
+    }
     cropOverlay?.draw()
   }
 
@@ -417,8 +455,7 @@ final class Canvas: NSView {
       return
     }
     guard editedTool == nil, art.rect.contains(p) else { return }
-    var m = Mark(tool: tool, a: p, b: p, rgb: rgb, width: width)
-    m.stamp = stamp
+    var m = newMark(tool, at: p)
     if tool == .text {
       let start = CGPoint(
         x: min(p.x + 2 / scale, max(0, art.size.width - m.font.pointSize * 1.5)),
@@ -597,7 +634,7 @@ final class Canvas: NSView {
     cancelGesture()
     window?.makeFirstResponder(self)
     endCrop()
-    scaleFactor = saved.scale
+    scale = saved.scale
     fitting = saved.fit
     selected = saved.selection
     editor?.refresh()
@@ -736,9 +773,13 @@ final class Canvas: NSView {
         return
       }
       let p = labelAnchor?.point ?? art.rect.center
+      var label = newMark(.text, at: p)
+      let width = label.width
       let start = CGPoint(
         x: max(0, min(p.x - width * 2, art.size.width - width * 5)), y: max(0, p.y - width * 6))
-      beginText(Mark(tool: .text, a: start, b: start, rgb: rgb, width: width), initial: event)
+      label.a = start
+      label.b = start
+      beginText(label, initial: event)
     }
   }
   override func selectAll(_ sender: Any?) {
@@ -772,7 +813,7 @@ final class Canvas: NSView {
     cancelGesture()
     finishText()
     do {
-      switch try Clipboard.read(board) {
+      switch try Clipboard.read(board, targetScale: art.pixelScale) {
       case .files(let urls):
         guard let editor else { return false }
         return editor.app.openFiles(urls, in: editor)
@@ -783,10 +824,11 @@ final class Canvas: NSView {
         if cropSession != nil { cancelCrop() }
         guard art.marks.count + marks.count <= 10_000 else { throw ImageError.invalid }
         let extent = marks.reduce(CGRect.null) { $0.union($1.bounds) }
-        let shifted = extent.offsetBy(dx: 12, dy: 12)
+        let offset = 12 * art.pixelScale
+        let shifted = extent.offsetBy(dx: offset, dy: offset)
         let delta =
           art.rect.contains(shifted)
-          ? CGPoint(x: 12, y: 12)
+          ? CGPoint(x: offset, y: offset)
           : (art.rect.contains(extent) ? .zero : art.rect.center - extent.center)
         let start = art.marks.count
         let added = IndexSet(integersIn: start..<(start + marks.count))

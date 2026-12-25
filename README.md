@@ -10,9 +10,17 @@ A native Mac app for capturing a screenshot, marking it up and dragging the resu
 
 Open the DMG and drag MarkupMatic into Applications, or unzip the ZIP and move the app there. Both downloads contain the same signed, Apple-notarized app.
 
-[Version 0.1.0 release notes and downloads](https://github.com/sakalsiz/markupmatic/releases/tag/v0.1.0) · [All releases](https://github.com/sakalsiz/markupmatic/releases)
+[Latest release notes and downloads](https://github.com/sakalsiz/markupmatic/releases/latest) · [All releases](https://github.com/sakalsiz/markupmatic/releases)
 
 To check a download, save `SHA256SUMS.txt` beside it. In that folder, run `shasum -a 256 -c --ignore-missing SHA256SUMS.txt` and confirm that your file is listed as `OK`.
+
+### Updates
+
+If you installed 0.1.0 from GitHub, [download the latest release](https://github.com/sakalsiz/markupmatic/releases/latest) and replace the old app in Applications once. Starting with 0.2.0, open **MarkupMatic → Settings** to see who handles updates.
+
+- **GitHub Releases** — Choose **Check for Updates…** from the app menu, or opt into notifications or automatic installation in Settings. Both the DMG and ZIP use the same signed update feed.
+- **Mac App Store** — Choose **App Store Updates…**. Apple manages automatic updates through App Store settings.
+- **Local builds and previews** — Automatic updates are disabled.
 
 ## Screenshots
 
@@ -35,7 +43,7 @@ To check a download, save `SHA256SUMS.txt` beside it. In that folder, run `shasu
 
 ## Build and run
 
-Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. The package has no third-party dependencies. From the project directory, run `make run`. This builds, signs locally and opens `.build/MarkupMatic.app`. You can also open Package.swift in Xcode for development.
+Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. From the project directory, run `make run`. This builds, signs locally and opens `.build/MarkupMatic.app`. You can also open Package.swift in Xcode for development. Only the direct distribution targets download [Sparkle](https://sparkle-project.org/) for updates.
 
 | Command | Result |
 | --- | --- |
@@ -58,6 +66,8 @@ GitHub Actions runs the optimized tests and verifies both Apple silicon packages
 3. Click an annotation to select it. Drag to move, use the arrow keys to nudge, Shift-click to add to the selection, or Command-drag a selection rectangle. Option-drag duplicates. Hold Control to start a mark over another object.
 4. Press ⇧⌘C to copy the full image, drag **Drag Me** into Finder, or use ⌘E to export in the format selected at the bottom of the window.
 
+The window fits the image when you open, paste or capture it. Large images scale down to fit the display. A Retina image uses its natural size in points and keeps all its pixels for export. Drawing, pasting annotations and zooming leave your window size alone.
+
 ### Clipboard
 
 | With the canvas focused | Result |
@@ -72,9 +82,11 @@ While editing text, normal text shortcuts apply. The quick copy button always co
 ### Annotating
 
 - Choose **Text** (⌥⌘T) and click where the words should appear. You can also type immediately after drawing an arrow. Return starts a new line. Click away, press Esc or press ⌘Return to finish.
-- Click a label once to move it. The side grips change wrapping. The lower-right dot scales the type. The **a** above the selection toggles a contrasting outline. Double-click a word to put the caret there.
+- New text uses bold lettering with a contrasting outline and a short shadow. Click a label once to move it. The side grips change wrapping. The lower-right dot scales the type. The **a** above the selection toggles the outline and shadow for that label. Double-click a word to put the caret there.
 - Tools with a small triangle show their alternatives in the left toolbar. You can draw immediately with the displayed tool. Choose the pin to keep alternatives visible while you work. Use the back arrow to return to the main tools.
 - Color and size work on the selected mark or a label you are typing. ⌥⌘1 through ⌥⌘5 select a size.
+- Drawing starts at **Largest** and remembers your last choice. Lines, shape outlines and markers use 1, 3, 7, 15 or 31 pixels. On a Retina capture or a 144 dpi image marked **Hi-Res**, the same sizes use 2, 6, 14, 30 or 62 pixels. Zoom changes only the view.
+- Arrows have a tapered shaft and a head that shrinks on short drags. Text, stamps and pixelation remember their sizes independently.
 - Click a stamp to show its controls. Drag **+** around the ring to aim the pointer. Click **a**, then type to replace the default caption. Click away or press Return to finish. The next click on empty canvas places another stamp if the Stamp tool is still active.
 
 ### Crop and resize

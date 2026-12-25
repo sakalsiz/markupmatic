@@ -15,7 +15,8 @@ final class StampTests: XCTestCase {
 
   @MainActor
   func testRejectedCrossIsCenteredInTheRenderedBadgeAtEverySize() throws {
-    for width in AnnotationRail.sizes {
+    for size in AnnotationSize.allCases {
+      let width = size.width(for: .stamp, pixelScale: 1)
       let mark = Mark(tool: .stamp, a: center, b: center, width: width)
       let pixels = try rendered(mark)
       // Measure the red ink inside the white disc, excluding the outer ring.

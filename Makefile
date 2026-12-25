@@ -26,6 +26,7 @@ appstore: .build/AppIcon.icns
 	bash Scripts/AppStore.sh
 
 package notarize: .build/AppIcon.icns
+	bash Scripts/Sparkle.sh
 	bash Scripts/Package.sh $@
 
 .build/AppIcon.iconset/icon_512x512@2x.png: Scripts/Icon.swift Sources/MarkupMatic/ApplicationIcon.swift

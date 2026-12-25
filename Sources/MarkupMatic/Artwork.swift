@@ -32,12 +32,16 @@ enum Format: String, CaseIterable {
     let ids = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
     return allCases.filter { ids.contains($0.type.identifier) }
   }
-  func encode(_ image: CGImage, quality: CGFloat = 0.85) throws -> Data {
+  func encode(_ image: CGImage, quality: CGFloat = 0.85, pixelScale: CGFloat = 1) throws -> Data {
     let bytes = NSMutableData()
     guard let dest = CGImageDestinationCreateWithData(bytes, type.identifier as CFString, 1, nil)
     else { throw ImageError.render }
-    let options: [CFString: Any] =
+    var options: [CFString: Any] =
       lossy ? [kCGImageDestinationLossyCompressionQuality: quality] : [:]
+    if pixelScale == 2 {
+      options[kCGImagePropertyDPIWidth] = 144
+      options[kCGImagePropertyDPIHeight] = 144
+    }
     CGImageDestinationAddImage(dest, image, options as CFDictionary)
     guard CGImageDestinationFinalize(dest) else { throw ImageError.render }
     return bytes as Data
@@ -47,6 +51,9 @@ enum Format: String, CaseIterable {
 extension CGImage {
   var pixelSize: CGSize { CGSize(width: width, height: height) }
   static func read(_ data: Data) throws -> CGImage {
+    try decode(data).image
+  }
+  static func decode(_ data: Data) throws -> (image: CGImage, pixelScale: CGFloat) {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
       let id = CGImageSourceGetType(source) as String?,
       Format.allCases.contains(where: { $0.type.identifier == id }) || id == "public.heif"
@@ -63,7 +70,17 @@ extension CGImage {
       throw ImageError.invalid
     }
     try Artwork.check(image.pixelSize)
+    // PNG stores pixels per metre. Allow for rounding when identifying a 2x
+    // screenshot, without treating arbitrary photo print resolutions as zoom.
+    let retina = [kCGImagePropertyDPIWidth, kCGImagePropertyDPIHeight].allSatisfy {
+      guard let dpi = props[$0] as? Double else { return false }
+      return abs(dpi - 144) < 0.5
+    }
     let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+    return (try image.oriented(orientation), retina ? 2 : 1)
+  }
+  private func oriented(_ orientation: Int) throws -> CGImage {
+    let image = self
     let width = CGFloat(image.width)
     let height = CGFloat(image.height)
     let transform: CGAffineTransform
@@ -87,13 +104,21 @@ extension CGImage {
 
 struct Artwork {
   var base: CGImage?
+  // Source pixels per point at 100%. Marks always store actual source pixels.
+  let pixelScale: CGFloat
   var size: CGSize = CGSize(width: 1200, height: 800)
   var marks: [Mark] = []
-  init(image: CGImage? = nil) {
+  init(image: CGImage? = nil, pixelScale: CGFloat = 1) {
     base = image
+    self.pixelScale = pixelScale == 2 ? 2 : 1
     if let image { size = image.pixelSize }
   }
+  init(data: Data) throws {
+    let decoded = try CGImage.decode(data)
+    self.init(image: decoded.image, pixelScale: decoded.pixelScale)
+  }
   var rect: CGRect { CGRect(origin: .zero, size: size) }
+  var pointSize: CGSize { CGSize(width: size.width / pixelScale, height: size.height / pixelScale) }
   static func check(_ size: CGSize) throws {
     guard size.width >= 1, size.height >= 1, size.width <= 16384, size.height <= 16384,
       size.width * size.height <= 64_000_000
@@ -139,7 +164,7 @@ struct Artwork {
       if mark.tool == .mosaic {
         mosaic(mark, on: c)
       } else {
-        mark.paint(displayScale: displayScale)
+        mark.paint(displayScale: displayScale, pixelScale: pixelScale)
       }
     }
   }
@@ -173,13 +198,14 @@ struct Artwork {
     }
   }
   func export(_ format: Format, quality: CGFloat = 0.85) throws -> Data {
-    try format.encode(rendered(opaque: format.lossy || format == .bmp), quality: quality)
+    try format.encode(
+      rendered(opaque: format.lossy || format == .bmp), quality: quality, pixelScale: pixelScale)
   }
   func transformed(to newSize: CGSize, by t: CGAffineTransform, discardOutside: Bool = false) throws
     -> Self
   {
     try Self.check(newSize)
-    var copy = Artwork()
+    var copy = Artwork(pixelScale: pixelScale)
     copy.size = newSize
     if base != nil {
       copy.base = try Self.raster(newSize) { c in
@@ -231,6 +257,7 @@ struct Artwork {
 
   private struct Project: Codable {
     var version: Int
+    var pixelScale: CGFloat?
     var png: Data?
     var size: CGSize
     var marks: [Mark]
@@ -242,16 +269,20 @@ struct Artwork {
     let data = try base.map { try Format.png.encode($0) }
     let encoder = PropertyListEncoder()
     encoder.outputFormat = .binary
-    return try encoder.encode(Project(version: 1, png: data, size: size, marks: marks))
+    return try encoder.encode(
+      Project(
+        version: 1, pixelScale: pixelScale == 1 ? nil : pixelScale, png: data, size: size,
+        marks: marks))
   }
   static func openProject(_ data: Data) throws -> Self {
     let p = try PropertyListDecoder().decode(Project.self, from: data)
     try check(p.size)
-    guard p.version == 1, p.size.width.rounded() == p.size.width,
+    guard p.version == 1, [1, 2].contains(p.pixelScale ?? 1),
+      p.size.width.rounded() == p.size.width,
       p.size.height.rounded() == p.size.height,
       p.marks.count <= 10_000, p.marks.allSatisfy(\.valid)
     else { throw ImageError.invalid }
-    var result = Artwork(image: try p.png.map(CGImage.read))
+    var result = Artwork(image: try p.png.map(CGImage.read), pixelScale: p.pixelScale ?? 1)
     if let base = result.base, base.pixelSize != p.size { throw ImageError.invalid }
     result.size = p.size
     result.marks = p.marks
@@ -261,19 +292,24 @@ struct Artwork {
 
 enum Clipboard {
   static let objects = NSPasteboard.PasteboardType("com.sakalsiz.markupmatic.annotations.v1")
+  private static let sourceScale = NSPasteboard.PasteboardType(
+    "com.sakalsiz.markupmatic.source-scale")
   enum Content {
     case annotations([Mark])
-    case image(CGImage)
+    case image(Artwork)
     case files([URL])
   }
   static func write(_ art: Artwork, selection: IndexSet, to board: NSPasteboard) throws {
     let item = NSPasteboardItem()
     if selection.isEmpty {
       let image = try art.rendered()
-      guard item.setData(try Format.png.encode(image), forType: .png) else {
+      guard item.setData(try Format.png.encode(image, pixelScale: art.pixelScale), forType: .png)
+      else {
         throw ImageError.render
       }
-      if let tif = try? Format.tiff.encode(image) { item.setData(tif, forType: .tiff) }
+      if let tif = try? Format.tiff.encode(image, pixelScale: art.pixelScale) {
+        item.setData(tif, forType: .tiff)
+      }
     } else {
       guard selection.count <= 10_000, selection.allSatisfy(art.marks.indices.contains)
       else { throw ImageError.invalid }
@@ -282,15 +318,26 @@ enum Clipboard {
       guard item.setData(try JSONEncoder().encode(objectsToCopy), forType: objects) else {
         throw ImageError.render
       }
+      // Leave the v1 annotation array readable by earlier releases.
+      if art.pixelScale == 2 && !item.setString("2", forType: sourceScale) {
+        throw ImageError.render
+      }
     }
     board.clearContents()
     guard board.writeObjects([item]) else { throw ImageError.render }
   }
-  static func read(_ board: NSPasteboard) throws -> Content {
+  static func read(_ board: NSPasteboard, targetScale: CGFloat? = nil) throws -> Content {
     if let bytes = board.data(forType: objects) {
-      let marks = try JSONDecoder().decode([Mark].self, from: bytes)
+      var marks = try JSONDecoder().decode([Mark].self, from: bytes)
       guard !marks.isEmpty, marks.count <= 10_000, marks.allSatisfy(\.valid) else {
         throw ImageError.invalid
+      }
+      let source: CGFloat = board.string(forType: sourceScale) == "2" ? 2 : 1
+      if let targetScale, targetScale != source {
+        let factor = targetScale / source
+        let transform = CGAffineTransform(scaleX: factor, y: factor)
+        for i in marks.indices { marks[i].transform(transform) }
+        guard marks.allSatisfy(\.valid) else { throw ImageError.invalid }
       }
       return .annotations(marks)
     }
@@ -303,7 +350,7 @@ enum Clipboard {
     for type in [
       NSPasteboard.PasteboardType.png, .tiff, .init("public.jpeg"), .init("public.heic"),
     ] {
-      if let data = board.data(forType: type), let image = try? CGImage.read(data) {
+      if let data = board.data(forType: type), let image = try? Artwork(data: data) {
         return .image(image)
       }
     }

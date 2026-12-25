@@ -5,7 +5,7 @@ enum RailIcon: Equatable {
   case tool(Tool)
   case stamp(Stamp, colored: Bool)
   case swatch(Int)
-  case weight(CGFloat)
+  case weight(AnnotationSize)
   case custom, back, pin
 
   func draw(in box: CGRect, ink: NSColor) {
@@ -116,9 +116,9 @@ enum RailIcon: Equatable {
       case .swatch(let rgb):
         ring(7.9, NSColor(rgb: rgb))
         ring(7.9, .black.withAlphaComponent(0.16), 0.6)
-      case .weight(let n):
+      case .weight(let size):
         NSColor(rgb: 0x39393d).setStroke()
-        let width = min(10, max(1, n * 0.58))
+        let width: CGFloat = [1, 2.25, 4, 6.5, 10][size.rawValue - 1]
         let inset = 6.4 + width * 0.25
         path([(inset, 24 - inset), (24 - inset, inset)], stroke: width)
       default:
@@ -192,9 +192,7 @@ final class RailButton: NSButton {
     let plate = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8)
     let over = isEnabled && (hovered || isHighlighted)
     if active {
-      let from = NSColor(rgb: isHighlighted ? 0xd54332 : 0xef604b)
-      let to = NSColor(rgb: isHighlighted ? 0xc93f2e : 0xde412e)
-      NSGradient(starting: from, ending: to)?.draw(in: plate, angle: 90)
+      EditorChrome.accent(plate, pressed: isHighlighted)
       NSColor.white.withAlphaComponent(0.16).setStroke()
       plate.lineWidth = 1
       plate.stroke()

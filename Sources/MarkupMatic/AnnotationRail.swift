@@ -14,7 +14,6 @@ final class AnnotationRail: NSView {
     ("Red", 0xff321e), ("Orange", 0xff921c), ("Yellow", 0xffde16), ("Green", 0x22c544),
     ("Blue", 0x1684ff), ("Pink", 0xff2470), ("White", 0xffffff), ("Black", 0),
   ]
-  static let sizes: [CGFloat] = [2, 4, 6, 10, 16]
   private var tools: [Tool] = [.arrow, .text, .rectangle, .marker, .stamp, .mosaic, .crop]
   private var buttons: [RailButton] = []
   private var options: [RailButton] = []
@@ -30,7 +29,7 @@ final class AnnotationRail: NSView {
       buttons.append(b)
     }
     for (label, group, icon) in [
-      ("Color", Group.colors, RailIcon.swatch(0xff321e)), ("Size", .sizes, .weight(6)),
+      ("Color", Group.colors, RailIcon.swatch(0xff321e)), ("Size", .sizes, .weight(.medium)),
     ] {
       let b = RailButton(label, icon: icon) { [weak self] in self?.show(group) }
       b.disclosure = true
@@ -55,7 +54,7 @@ final class AnnotationRail: NSView {
   func update(_ canvas: Canvas) {
     let focus = canvas.focusedMark
     let color = focus?.rgb ?? canvas.rgb
-    let width = focus?.width ?? canvas.width
+    let size = canvas.activeSize
     let inCrop = canvas.cropSession != nil
     if inCrop { dismiss(force: true) }
     for (i, set) in groups.enumerated() {
@@ -69,7 +68,9 @@ final class AnnotationRail: NSView {
       b.toolTip = tool.help + (b.disclosure ? "  ·  More tools" : "")
     }
     buttons[7].icon = .swatch(color)
-    buttons[8].icon = .weight(width)
+    buttons[8].icon = .weight(size)
+    buttons[8].toolTip = "Size — " + size.label
+    buttons[8].setAccessibilityValue(size.label)
     for i in [7, 8] { buttons[i].isEnabled = !inCrop }
     for b in options {
       switch b.icon {
@@ -78,7 +79,7 @@ final class AnnotationRail: NSView {
         b.active = stamp == canvas.stamp
         b.icon = .stamp(stamp, colored: !b.active)
       case .swatch(let rgb): b.active = rgb == color
-      case .weight(let n): b.active = width == n
+      case .weight(let n): b.active = size == n
       case .pin: b.active = pinned
       default: break
       }
@@ -134,13 +135,12 @@ final class AnnotationRail: NSView {
         self?.dismiss()
       }
     case .sizes:
-      let labels = ["Smallest", "Small", "Medium", "Large", "Largest"]
-      for (i, n) in Self.sizes.enumerated() {
-        add(labels[i], .weight(n)) { [weak self] in
-          self?.editor?.setSize(i)
+      for size in AnnotationSize.allCases {
+        add(size.label, .weight(size)) { [weak self] in
+          self?.editor?.canvas.setSize(size)
           self?.dismiss()
         }
-        options.last?.toolTip = labels[i] + "  ⌥⌘\(i + 1)"
+        options.last?.toolTip = size.label + "  ⌥⌘\(size.rawValue)"
       }
     }
     update(editor.canvas)

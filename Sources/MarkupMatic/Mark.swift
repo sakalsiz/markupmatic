@@ -122,18 +122,32 @@ struct Mark: Codable, Equatable {
   var tail: CGPoint?
   var wrap: CGFloat?
   var outlined = false
+  // Older projects omit this field. Preserve their original line breaks.
+  enum TextFace: String, Codable { case helveticaBold }
+  var textFace: TextFace?
+  // Keep the taper proportional during resize. Earlier projects have no ratio
+  // and keep their original straight-sided contour until explicitly restyled.
+  var arrowTailRatio: CGFloat?
 
   var valid: Bool {
     tool != .crop && a.reasonable && b.reasonable && (tail?.reasonable ?? true)
+      && (arrowTailRatio.map { tool == .arrow && (0.001...0.1).contains($0) } ?? true)
       && (0.1...512).contains(width) && (1...100_000).contains(wrap ?? 1)
       && text.utf8.count <= 65536 && points.count <= 200_000 && points.allSatisfy(\.reasonable)
   }
   var color: NSColor { NSColor(rgb: rgb) }
   var radius: CGFloat { width * 4 }
-  var font: NSFont { .systemFont(ofSize: width * 4, weight: .semibold) }
+  var font: NSFont {
+    let size = width * 4
+    if textFace == .helveticaBold {
+      return NSFont(name: "Helvetica-Bold", size: size) ?? .boldSystemFont(ofSize: size)
+    }
+    return .systemFont(ofSize: size, weight: .semibold)
+  }
   var attributes: [NSAttributedString.Key: Any] {
     [.font: font, .foregroundColor: color]
   }
+  var textStroke: CGFloat { outlined && textFace == .helveticaBold ? -2 : 0 }
   var textBounds: CGRect {
     let size = (text as NSString).boundingRect(
       with: CGSize(width: wrap ?? 100_000, height: 100_000),
@@ -187,6 +201,7 @@ struct Mark: Codable, Equatable {
     let p = NSBezierPath()
     switch tool {
     case .arrow:
+      if let arrowTailRatio { return taperedArrow(tailRatio: arrowTailRatio) }
       let axis = (b - a).unit
       let normal = CGPoint(x: -axis.y, y: axis.x)
       let length = (b - a).length
@@ -221,7 +236,40 @@ struct Mark: Codable, Equatable {
     }
     return p
   }
-  var thickness: CGFloat { tool == .highlight ? width * 3.5 : width }
+  private func taperedArrow(tailRatio: CGFloat) -> NSBezierPath {
+    let p = NSBezierPath()
+    let length = (b - a).length
+    guard length > 0 else { return p }
+    let axis = (b - a).unit
+    let normal = CGPoint(x: -axis.y, y: axis.x)
+    // Short arrows reduce the entire head, leaving room for a visible shaft.
+    let head = min(width * 10, length * 0.305)
+    let shoulder = b - axis * head
+    let neck = b - axis * (head * 1.1)
+    let tail = head * tailRatio
+    // A shorter shaft meets the arrowhead at a slightly narrower neck.
+    let half = head * (0.255 - 0.105 * head / length)
+    let span = neck - a
+    let first = a + span * 0.56
+    let second = a + span * 0.82
+    let start = normal * tail
+    let end = normal * half
+    let c1 = normal * (tail + (half - tail) * 0.28)
+    let c2 = normal * (tail + (half - tail) * 0.58)
+    p.move(to: a + start)
+    p.curve(to: neck + end, controlPoint1: first + c1, controlPoint2: second + c2)
+    p.line(to: shoulder + normal * (head / 2))
+    p.line(to: b)
+    p.line(to: shoulder - normal * (head / 2))
+    p.line(to: neck - end)
+    p.curve(to: a - start, controlPoint1: second - c2, controlPoint2: first - c1)
+    let cap = a - axis * (tail * 4 / 3)
+    p.curve(to: a + start, controlPoint1: cap - start, controlPoint2: cap + start)
+    p.close()
+    return p
+  }
+  static let highlighterMultiplier: CGFloat = 3.5
+  var thickness: CGFloat { tool == .highlight ? width * Self.highlighterMultiplier : width }
   var bounds: CGRect { path.bounds.padded(max(2, thickness / 2) + (tool == .stamp ? stampRim : 0)) }
   func stampHandleRadius(at scale: CGFloat) -> CGFloat { max(radius * 2.6, 24 / scale) }
   func handles(at scale: CGFloat) -> [CGPoint] {
@@ -282,7 +330,43 @@ struct Mark: Codable, Equatable {
     return result
   }
 
-  func paint(displayScale: CGFloat = 1, editingCaption: Bool = false) {
+  // The keyline grows with the letters. The short shadow is measured in
+  // document points so a large label doesn't acquire a broad gray glow.
+  func paintText(scale: CGFloat, outlineOnly: Bool = false) {
+    let box = textBounds
+    let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    guard let context = NSGraphicsContext.current?.cgContext else { return }
+    context.setLineJoin(.round)
+    context.setMiterLimit(1)
+    if outlined {
+      let border: NSColor = rgb == 0xffffff ? .black : .white
+      let halo: [NSAttributedString.Key: Any] = [
+        .font: font, .foregroundColor: border, .strokeColor: border, .strokeWidth: -20,
+      ]
+      NSGraphicsContext.saveGraphicsState()
+      // The shadow offset is in base coordinates, independent of the text transform.
+      context.setShadow(
+        offset: CGSize(width: 0, height: -2 * scale), blur: 2 * scale,
+        color: NSColor.black.withAlphaComponent(0.36).cgColor)
+      // Composite the entire outline once, including adjoining glyphs.
+      context.beginTransparencyLayer(
+        in: box.padded(max(4, font.pointSize * 0.3)), auxiliaryInfo: nil)
+      (text as NSString).draw(with: box, options: options, attributes: halo)
+      context.endTransparencyLayer()
+      NSGraphicsContext.restoreGraphicsState()
+    }
+    guard !outlineOnly else { return }
+    var ink = attributes
+    if textStroke != 0 {
+      ink[.strokeWidth] = textStroke
+      ink[.strokeColor] = color
+    }
+    (text as NSString).draw(with: box, options: options, attributes: ink)
+  }
+
+  func paint(displayScale: CGFloat = 1, pixelScale: CGFloat = 1, editingCaption: Bool = false) {
     NSGraphicsContext.saveGraphicsState()
     defer { NSGraphicsContext.restoreGraphicsState() }
     let shadow = NSShadow()
@@ -294,23 +378,7 @@ struct Mark: Codable, Equatable {
     case .arrow:
       shadow.set()
       path.fill()
-    case .text:
-      let box = textBounds
-      let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-      if outlined {
-        // Stroke behind the fill so a thick, legible halo doesn't narrow the letters.
-        var halo = attributes
-        halo[.strokeWidth] = 15
-        halo[.strokeColor] = rgb == 0xffffff ? NSColor.black : NSColor.white
-        NSGraphicsContext.saveGraphicsState()
-        // Sharp glyph corners (notably M and W) can produce long miter spikes.
-        NSGraphicsContext.current?.cgContext.setLineJoin(.round)
-        NSGraphicsContext.current?.cgContext.setMiterLimit(1)
-        shadow.set()
-        (text as NSString).draw(with: box, options: options, attributes: halo)
-        NSGraphicsContext.restoreGraphicsState()
-      }
-      (text as NSString).draw(with: box, options: options, attributes: attributes)
+    case .text: paintText(scale: displayScale * pixelScale)
     case .stamp: paintStamp(editing: editingCaption, shadow: shadow)
     case .mosaic, .crop: break
     default:

@@ -265,7 +265,7 @@ final class Capture {
         try Task.checkCancellation()
         if mode == .region || mode == .timed { last = area }
         finish()
-        app.receive(img, title: "Screenshot")
+        app.receive(Artwork(image: img, pixelScale: factor), title: "Screenshot")
       } catch is CancellationError { finish() } catch {
         finish()
         NSAlert(error: error).runModal()
