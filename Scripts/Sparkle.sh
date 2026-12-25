@@ -6,6 +6,7 @@ set -euo pipefail
 sparkle_version=2.11.1
 sparkle_sha256=d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98
 sparkle_archive=".build/updater/Sparkle-$sparkle_version.tar.xz"
+sparkle_executables=(Sparkle Autoupdate Updater.app/Contents/MacOS/Updater)
 
 fetch_sparkle() {
   mkdir -p .build/updater
@@ -35,14 +36,20 @@ embed_sparkle() {
   local sdk=$1 bundle=$2 identity=$3
   local framework="$bundle/Contents/Frameworks/Sparkle.framework"
   local target="$framework/Versions/B"
+  local source_dir="$sdk/Sparkle.framework/Versions/B" item
   local sign=(--force --options runtime --sign "$identity")
   if [[ $identity != - ]]; then sign+=(--timestamp); fi
   mkdir -p "$target"
   ln -s B "$framework/Versions/Current"
-  # The direct app isn't sandboxed. It uses the regular installer, with no XPC
-  # services, SDK headers or Intel binaries in the delivered framework.
+  # Copy only the resources and regular installer, without sandbox XPC services.
+  ditto --norsrc "$source_dir/Resources" "$target/Resources"
+  ditto --norsrc "$source_dir/Updater.app" "$target/Updater.app"
+  # Some hosts retain both slices with ditto --arch. Extract arm64 explicitly
+  # from the pinned universal binaries before signing the nested code.
+  for item in "${sparkle_executables[@]}"; do
+    lipo "$source_dir/$item" -thin arm64 -output "$target/$item"
+  done
   for item in Resources Autoupdate Updater.app Sparkle; do
-    ditto --arch arm64 --norsrc "$sdk/Sparkle.framework/Versions/B/$item" "$target/$item"
     ln -s "Versions/Current/$item" "$framework/$item"
   done
   install -m 644 "$sdk/LICENSE" "$bundle/Contents/Resources/Sparkle-LICENSE"
@@ -70,10 +77,10 @@ verify_sparkle() {
     echo "Unexpected XPC services in the direct download." >&2
     return 1
   fi
-  for item in Sparkle Autoupdate Updater.app/Contents/MacOS/Updater; do
+  for item in "${sparkle_executables[@]}"; do
     archs=$(lipo -archs "$target/$item")
-    if [[ $archs != arm64 ]]; then
-      echo "Expected arm64 only for $item. Found $archs." >&2
+    if [[ ! -x "$target/$item" || $archs != arm64 ]]; then
+      echo "Expected an arm64-only executable for $item. Found $archs." >&2
       return 1
     fi
   done
