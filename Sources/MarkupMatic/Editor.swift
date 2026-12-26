@@ -122,6 +122,7 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     )
     super.init(window: w)
     w.isReleasedWhenClosed = false
+    w.acceptsMouseMovedEvents = true
     w.delegate = self
     w.contentMinSize = EditorLayout.minimum
     w.contentView = root
@@ -370,13 +371,9 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
     canvas.cancelGesture()
     canvas.finishText()
     guard canvas.dirty else { return true }
-    let alert = NSAlert()
-    alert.messageText = "Save changes to “" + fileName + "”?"
-    alert.informativeText = "Save an editable project to keep the source image and annotations."
-    for s in ["Save", "Cancel", "Discard"] { alert.addButton(withTitle: s) }
-    switch alert.runModal() {
+    switch SaveChangesPrompt(fileName: fileName).run() {
     case .alertFirstButtonReturn: return save()
-    case .alertThirdButtonReturn: return true
+    case .alertSecondButtonReturn: return true
     default: return false
     }
   }

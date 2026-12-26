@@ -4,13 +4,13 @@
 <key>CFBundleExecutable</key><string>MarkupMatic</string>
 <key>CFBundleName</key><string>MarkupMatic</string>
 <key>CFBundleIdentifier</key><string>com.sakalsiz.markupmatic</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleShortVersionString</key><string>0.3.0</string>
 <key>CFBundleIconFile</key><string>AppIcon.icns</string>
-<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleVersion</key><string>6</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
-<key>NSScreenCaptureUsageDescription</key><string>Capture a still image of the area, window, or display you choose so you can annotate it.</string>
+<key>NSScreenCaptureUsageDescription</key><string>MarkupMatic takes a still image of the area, window, or display you choose so you can annotate it. It never records audio.</string>
 <key>ITSAppUsesNonExemptEncryption</key><false/>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

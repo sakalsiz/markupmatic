@@ -25,7 +25,10 @@ enum AnnotationSize: Int, CaseIterable {
     case .text:
       // Text widths in the project format are a quarter of the font size.
       return [12, 18, 24, 36, 48][i] * pixelScale / 4
-    case .stamp, .mosaic:
+    case .stamp:
+      // Medium badges have a 56-point diameter at native zoom.
+      return [2, 4, 7, 10, 16][i] * pixelScale
+    case .mosaic:
       return [2, 4, 6, 10, 16][i] * pixelScale
     default:
       return stroke

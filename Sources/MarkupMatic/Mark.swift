@@ -155,18 +155,26 @@ struct Mark: Codable, Equatable {
     ).integral.size
     return CGRect(origin: a, size: CGSize(width: wrap ?? size.width + 2, height: size.height + 2))
   }
-  private var stampAxis: CGPoint? {
+  var stampAxis: CGPoint? {
     guard let tail, tail.length >= 0.001 else { return nil }
     return tail.unit
   }
-  private var captionOnLeft: Bool { (stampAxis?.x ?? 0) > 0 }
-  var captionFont: NSFont { .systemFont(ofSize: radius * 0.6, weight: .bold) }
+  var captionOnLeft: Bool { (stampAxis?.x ?? 0) > 0 }
+  var captionFont: NSFont {
+    let size = radius * 15 / 28
+    return NSFont(name: "HelveticaNeue-Medium", size: size)
+      ?? .systemFont(ofSize: size, weight: .medium)
+  }
+  private var captionInset: CGFloat { radius * 1.39 }
+  var captionPadding: CGFloat { radius * 0.41 }
   var captionOrigin: CGPoint {
-    let x = captionOnLeft ? caption.minX + radius * 0.55 : a.x + radius * 1.35
-    return CGPoint(x: x, y: a.y - radius * 0.37)
+    let x = captionOnLeft ? caption.minX + captionPadding : a.x + captionInset
+    return CGPoint(x: x, y: a.y - radius * 0.34)
   }
   var caption: CGRect {
-    let w = (text as NSString).size(withAttributes: [.font: captionFont]).width + radius * 1.9
+    let w =
+      (text as NSString).size(withAttributes: [.font: captionFont]).width
+      + captionInset + captionPadding
     return CGRect(
       x: captionOnLeft ? a.x - w : a.x, y: a.y - radius * 0.54,
       width: w, height: radius * 1.08)
@@ -175,7 +183,7 @@ struct Mark: Codable, Equatable {
     let box = caption
     return NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2)
   }
-  private var stampRim: CGFloat { radius * 0.07 }
+  var stampRim: CGFloat { radius * 0.07 }
   private var stampBadge: NSBezierPath {
     let ring = radius - stampRim
     guard let axis = stampAxis else {
@@ -271,22 +279,41 @@ struct Mark: Codable, Equatable {
   static let highlighterMultiplier: CGFloat = 3.5
   var thickness: CGFloat { tool == .highlight ? width * Self.highlighterMultiplier : width }
   var bounds: CGRect { path.bounds.padded(max(2, thickness / 2) + (tool == .stamp ? stampRim : 0)) }
-  func stampHandleRadius(at scale: CGFloat) -> CGFloat { max(radius * 2.6, 24 / scale) }
-  func handles(at scale: CGFloat) -> [CGPoint] {
+  var handles: [CGPoint] {
     switch tool {
     case .arrow, .line: return [a, b]
-    case .stamp:
-      let distance = stampHandleRadius(at: scale)
-      let pointer = stampAxis ?? CGPoint(x: -1, y: 0)
-      let label =
-        text.isEmpty
-        ? CGPoint(x: captionOnLeft ? -distance : distance, y: 0)
-        : CGPoint(x: 0, y: pointer.y < 0 ? distance : -distance)
-      return [a + pointer * distance, a + label]
-    case .text: return []  // Label controls are measured in view points.
+    case .stamp, .text: return []  // Stamp and label controls are measured in view points.
     default: return tool.isBox ? CGRect(from: a, to: b).corners : []
     }
   }
+
+  // A click creates an ordinary editable mark. Skitch's default spans 200
+  // screen points at any zoom, with a different anchor for each kind of mark.
+  mutating func placeClick(in image: CGRect, scale: CGFloat) {
+    let side = 200 / scale
+    let diagonal = CGPoint(x: side, y: side)
+    switch tool {
+    case .arrow:
+      // Keep the tip on the click. Normalize each axis so a corner gives
+      // a 45-degree arrow even on a wide screenshot.
+      let delta = image.center - b
+      let direction = CGPoint(x: delta.x / image.width, y: delta.y / image.height)
+      // At the exact center there is no preferred direction. Point right.
+      a = b + (direction == .zero ? CGPoint(x: -side, y: 0) : direction * (side / direction.length))
+    case .line:
+      b.x += side
+    case .rectangle, .rounded:
+      b = b + diagonal
+    case .ellipse:
+      a = a - diagonal * 0.5
+      b = b + diagonal * 0.5
+    case .mosaic:
+      b = CGPoint(x: min(image.maxX, a.x + side), y: min(image.maxY, a.y + side))
+    case .marker, .highlight, .stamp, .text, .crop:
+      break
+    }
+  }
+
   func hits(_ point: CGPoint, tolerance: CGFloat) -> Bool {
     let shape = path.cgPath
     if [.arrow, .mosaic, .text, .stamp].contains(tool) && shape.contains(point) { return true }
@@ -330,8 +357,14 @@ struct Mark: Codable, Equatable {
     return result
   }
 
-  // The keyline grows with the letters. The short shadow is measured in
-  // document points so a large label doesn't acquire a broad gray glow.
+  // Core Graphics measures shadows in base coordinates. Keep the same short
+  // downward cast at every tool size and account for zoom separately.
+  private func setAnnotationShadow(scale: CGFloat) {
+    NSGraphicsContext.current?.cgContext.setShadow(
+      offset: CGSize(width: 0, height: -2 * scale), blur: 2 * scale,
+      color: NSColor.black.withAlphaComponent(0.34).cgColor)
+  }
+
   func paintText(scale: CGFloat, outlineOnly: Bool = false) {
     let box = textBounds
     let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
@@ -346,10 +379,7 @@ struct Mark: Codable, Equatable {
         .font: font, .foregroundColor: border, .strokeColor: border, .strokeWidth: -20,
       ]
       NSGraphicsContext.saveGraphicsState()
-      // The shadow offset is in base coordinates, independent of the text transform.
-      context.setShadow(
-        offset: CGSize(width: 0, height: -2 * scale), blur: 2 * scale,
-        color: NSColor.black.withAlphaComponent(0.36).cgColor)
+      setAnnotationShadow(scale: scale)
       // Composite the entire outline once, including adjoining glyphs.
       context.beginTransparencyLayer(
         in: box.padded(max(4, font.pointSize * 0.3)), auxiliaryInfo: nil)
@@ -366,20 +396,16 @@ struct Mark: Codable, Equatable {
     (text as NSString).draw(with: box, options: options, attributes: ink)
   }
 
-  func paint(displayScale: CGFloat = 1, pixelScale: CGFloat = 1, editingCaption: Bool = false) {
+  func paint(shadowScale: CGFloat = 1, editingCaption: Bool = false) {
     NSGraphicsContext.saveGraphicsState()
     defer { NSGraphicsContext.restoreGraphicsState() }
-    let shadow = NSShadow()
-    shadow.shadowBlurRadius = width * 0.52 * displayScale
-    shadow.shadowOffset = CGSize(width: 0, height: -width * 0.35 * displayScale)
-    shadow.shadowColor = NSColor.black.withAlphaComponent(0.34)
     color.set()
     switch tool {
     case .arrow:
-      shadow.set()
+      setAnnotationShadow(scale: shadowScale)
       path.fill()
-    case .text: paintText(scale: displayScale * pixelScale)
-    case .stamp: paintStamp(editing: editingCaption, shadow: shadow)
+    case .text: paintText(scale: shadowScale)
+    case .stamp: paintStamp(editing: editingCaption, scale: shadowScale)
     case .mosaic, .crop: break
     default:
       let p = path
@@ -391,10 +417,10 @@ struct Mark: Codable, Equatable {
     }
   }
 
-  private func paintStamp(editing: Bool, shadow: NSShadow) {
+  private func paintStamp(editing: Bool, scale: CGFloat) {
     func draw(_ shape: NSBezierPath, fill: NSColor) {
       NSGraphicsContext.saveGraphicsState()
-      shadow.set()
+      setAnnotationShadow(scale: scale)
       NSColor.white.setStroke()
       shape.lineWidth = 2 * stampRim
       shape.lineJoinStyle = .round
@@ -403,16 +429,22 @@ struct Mark: Codable, Equatable {
       fill.setFill()
       shape.fill()
     }
-    if !text.isEmpty {
-      draw(captionPath, fill: .black)
+    if editing || !text.isEmpty {
+      draw(captionPath, fill: NSColor(rgb: 0x242424))
       if !editing {
         (text as NSString).draw(
           at: captionOrigin, withAttributes: [.font: captionFont, .foregroundColor: NSColor.white])
       }
     }
-    draw(stampBadge, fill: stamp.color)
+    // Back the center with white before drawing the ring. Its inner rim
+    // casts the same shadow onto the face as the outer rim casts below it.
+    let face = NSBezierPath(ovalIn: CGRect(origin: a, size: .zero).padded(radius * 0.68))
     NSColor.white.setFill()
-    NSBezierPath(ovalIn: CGRect(origin: a, size: .zero).padded(radius * 0.68)).fill()
+    face.fill()
+    let ring = stampBadge
+    ring.append(face)
+    ring.windingRule = .evenOdd
+    draw(ring, fill: stamp.color)
     stamp.drawSymbol(at: a, radius: radius, ink: stamp.color)
   }
 }

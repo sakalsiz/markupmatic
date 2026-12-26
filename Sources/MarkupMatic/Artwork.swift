@@ -158,13 +158,15 @@ struct Artwork {
       rect.fill()
     }
   }
-  func paint(_ c: CGContext, skipping: Int? = nil, displayScale: CGFloat = 1) {
+  // Flattened images keep a two-pixel shadow at both source densities.
+  // The canvas supplies its own zoom for the corresponding on-screen effect.
+  func paint(_ c: CGContext, skipping: Int? = nil, shadowScale: CGFloat = 1) {
     background(c)
     for (index, mark) in marks.enumerated() where index != skipping {
       if mark.tool == .mosaic {
         mosaic(mark, on: c)
       } else {
-        mark.paint(displayScale: displayScale, pixelScale: pixelScale)
+        mark.paint(shadowScale: shadowScale)
       }
     }
   }

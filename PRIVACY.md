@@ -6,7 +6,8 @@ MarkupMatic is a Mac app for capturing and annotating images. The app works with
 
 ## What happens on your Mac
 
-- **Screenshots.** When you choose a capture command, MarkupMatic uses macOS screen recording permission to take a still image. It does not record audio or monitor the screen in the background. To withdraw access, open System Settings → Privacy & Security → Screen & System Audio Recording.
+- **Screenshots.** When you choose a capture command, MarkupMatic uses macOS screen recording permission to take a still image. macOS groups screen and system audio access together. MarkupMatic never records system audio or microphone input. To withdraw access, open System Settings → Privacy & Security → Screen & System Audio Recording.
+- **Permission guide.** While the guide is open, it checks whether access is enabled and uses the position of the active System Settings window to stay nearby. These checks do not capture screen images.
 - **Clipboard and files.** When you paste, open or drop an item, MarkupMatic reads it to edit the image. Copying places content on the system clipboard. The app checks the modification date of an open project to help prevent overwriting external changes.
 - **Settings and editing.** Settings are saved in the app’s local preferences. The editor measures time between actions to group undo operations.
 - **Projects and exports.** Editable projects contain the source image and annotations. Pixelation can leave details visible. Check what is visible in a flattened export before sharing it. Avoid sharing the project file if the source is sensitive.

@@ -38,9 +38,15 @@ Press the capture shortcut, drag a region, draw a tapered arrow toward the probl
 
 **Proposed capture safeguards** — Request macOS capture access only on first use. Keep Open, Paste and Blank usable if denied. Hide our own editor and overlay during capture, restore focus on cancellation, and remember the previous region only after success. Check mixed-scale and rearranged displays. Offer a menu bar helper with independent options to launch at login and remain active after the editor quits. Both switches were off in the inspected preferences.
 
+**Screen recording access** — If access is missing, keep the editor visible and open one persistent, dismissible guide for all six commands. Offer the guide from **Capture → Screen Recording Access…** without requesting access. Open the Screen & System Audio Recording pane directly. Explain that MarkupMatic captures still images only, with system audio and microphone capture disabled. Keep the guide below Settings where space permits. Let people drag the running app bundle into the top list, reveal it in Finder or use the system **+** button. Recheck silently while the guide is open. Never start a capture from a permission change. Offer the requested command when ready and advise saving work before any required restart.
+
 ## 3. Drawing and feedback
 
 The rail order is **Arrow → Text → Shapes → Draw → Stamps → Pixelate → Crop/Resize**, then a divider, **Color** and **Size**. **Tested** — Choosing a group replaces the icons in the rail. The active tool is ready immediately. The pin keeps the choices available. **Proposed** — Provide a back arrow and collapse unpinned choices as the pointer returns to the canvas. Never put a tool picker over the image or consume the next drag. Draw original icons with a consistent weight, a small triangle for groups, and a live color and stroke preview.
+
+- **Proposed** — Center a high-contrast **+** at the click point and show the active tool in its current color to the right. Show the chosen stamp symbol and color for Stamps. Show an open hand exactly where an existing mark can be picked up and a closed hand while moving it. Preserve the text caret during typing and the appropriate cursor over controls and resize handles.
+- **Tested** — A click places an arrow tip at the pointer, with its tail toward the image center. At the exact center it points right. Rectangles start at the click, ellipses center on it and horizontal lines extend right. The default length or side is 200 screen points regardless of zoom.
+- **Proposed** — Treat movement under two screen points as a click. Larger drags use the drawn dimensions. A single click with Marker or Highlighter leaves a round dot. Pixelate places a square clipped to the image. Keep each mark editable and undoable in one step.
 
 | Tool | Interaction and rendering |
 | --- | --- |
@@ -52,7 +58,7 @@ The rail order is **Arrow → Text → Shapes → Draw → Stamps → Pixelate �
 | Line | **Tested** — Straight, constant-width stroke with rounded ends. **Listed** — Endpoint editing and rotation. **Proposed** — Shift snaps line and arrow angles. |
 | Marker | **Tested** — Opaque freehand ink with rounded ends. Keep a stroke as a single editable object and one undo step. |
 | Highlighter | **Tested** — A broader translucent stroke lets the source show through. **Proposed** — Avoid dark spots caused by repeatedly compositing samples within one stroke. |
-| Stamps | **Listed** — Rejected, Attention, Question, Approved and Perfect. **Tested** — Click to place a circular badge. Reselect it to reveal a ring, a plus handle and an “a” control. Drag the plus around the ring to aim a short, broad pointer with straight sides and a pointed tip. The text control adds a preselected default label. Typing replaces it. Clicking away ends the edit without placing a second stamp. A rightward pointer moves the caption to the left of the badge. **Proposed** — Center the X on the badge at all five sizes. Keep the badge, pointer and contrasting caption together. |
+| Stamps | **Listed** — Rejected, Attention, Question, Approved and Perfect. **Tested** — Click to place a badge. Reselect it to show a cyan ring with a centered white **+** on the left and a dark **a** tab on the right. Click **+** to add a short, broad left-facing arrow immediately, or drag to aim. Drag the solid blue dot around the ring to rotate the arrow or into the badge to remove it. Click **a** to edit the preselected label. Clicking away commits it without placing another stamp. Keep the ring clear of the caption. The **×** on the far end removes only the caption. A rightward arrow moves the tab or caption and its control to the left. |
 | Pixelate | **Tested** — Drag a rectangular mosaic over the source. **Proposed** — Let users move, resize and delete it while editing. Flatten it for ordinary image output. Describe pixelation as visual obscuring. Do not promise secure redaction. |
 
 ### Color, size and selection
@@ -60,6 +66,8 @@ The rail order is **Arrow → Text → Shapes → Draw → Stamps → Pixelate �
 - **Tested** — The palette runs red, orange, yellow, green, blue, pink, white and black, then a custom-color control. Preserve the quick choices, current-color indicator and pin. Keep the commonly used red and pink easy to reach.
 - **Tested** — Smallest through Largest give lines, markers and shape outlines widths of 1, 3, 7, 15 and 31 pixels on a standard image. Highlighters use twice those widths. On a 144 dpi Retina image each stroke doubles in source pixels, regardless of zoom. Arrows have a tapered shaft and a separate size scale with a shorter head for short arrows.
 - New labels, including text typed after an arrow, start in Helvetica Bold with a contrasting outline and a small downward shadow. The five presets are 12, 18, 24, 36 and 48 points. Preserve individual plain labels when editing, copying or reopening them.
+- Arrows, stamp rims, captions and outlined text cast a compact downward shadow independent of stroke width. Shade the inner edge of the stamp ring against its white center. Keep the shadow offset at two pixels in flattened exports and clipboard images at either source density.
+- **Tested** — A press on empty canvas after selecting or moving a mark clears the selection. It must never place a stamp, open a new text field or begin a stroke. The next gesture uses the active tool. Clicking another mark selects it directly. Apply this to single and multiple selections.
 - **Proposed** — Remember the last stroke setting across images. Keep text, stamp and pixelation sizes independent. Apply size changes to a selection using each mark’s own tool. Show five distinct samples on the rail.
 - **Tested** — Click an existing annotation directly even when another drawing tool is active. Show contextual handles, allow keyboard nudging and support Select All. Selection enables Cut and Delete. Named undo entries distinguish creation, nudge, stamp tail changes and canvas expansion.
 - **Listed** — Cut, Copy, Copy Image, Paste, Delete, Select All and Clear All Annotations. **Proposed** — Preserve editable object copies inside MarkupMatic. Copy Image always sends a flattened composite, even with one item selected. Clear All keeps the source and is undoable. Use Esc to back out of the innermost operation first.
@@ -112,6 +120,8 @@ The mappings below come from the installed menu definitions, cross-checked again
 | ⌘+ · ⌘− · ⌘1 · ⌘0 | Zoom in · Zoom out · Actual size · Fit in Window |
 | ⇧⌘F · ⌘R · ⇧⌘R | Flip · Rotate clockwise · Rotate counterclockwise |
 
+**Proposed** — When a modified document would close, start with Save as the default. Tab, Shift-Tab and the arrow keys cycle through Save, Discard and Cancel even with macOS Keyboard Navigation off. Return, keypad Enter or Space confirms the focused button. ⌘S saves, ⌘D discards and Esc cancels. Keep these shortcuts local to the prompt. A held key must never confirm another document during Quit.
+
 **Settings baseline** — Arrowhead at end, type-to-create on, auto-expand on, advanced capture options on, timed delay five seconds, keep helper running off, launch helper at login off. These were the values visible during inspection. Offer customizable capture shortcuts separately.
 
 ## 7. Build order and acceptance checks
@@ -127,14 +137,17 @@ The mappings below come from the installed menu definitions, cross-checked again
 | Arrow and label | Drag toward a target and type “Fix”. The tip stays on target, the first letter appears once at the tail, and the arrow and label can each be edited. Increasing text size keeps the tail clear. |
 | Inline text | Click with Text, type, press Return and keep typing. Resize from either side without losing focus. Change color or size and click away. No second field appears. Click once to select and double-click in the middle to insert a character. Verify the outline in a flattened copy. |
 | Tool choices | Click Shapes and drag on the canvas immediately. The rectangle appears on the first drag. Try the alternate tools and check that the rail displays the current choice. No extra window opens. |
-| Stamp | Place Rejected, point it down-left and replace the default caption with “Fix”. Click away and confirm there is one stamp. Turn the pointer to the right. The caption moves to the left. Move the badge and confirm the pointer and caption travel with it. Undo restores each edit. |
+| Cursor and click | Click once to place an arrow. Choose Text and change color. Check the colored icon over empty canvas, the hand over the shaft and the caret while typing. Drag the arrow, then click away to deselect. The next click starts a label. |
+| Stamp | Place Rejected and select it. Click **+** without dragging and verify a left-facing arrow appears. Click the dark **a** tab and type “Fix”. Click away and confirm there is one stamp. Turn the arrow to the right. The caption and **×** move left. Move the badge and confirm the arrow and caption travel with it. Click **×** and verify the arrow remains and the **a** tab returns. Drag the dot into the badge to remove the arrow. Undo restores each edit. |
 | Fast repetition | Make three arrows without reselecting the tool. Pin Shapes, draw two different outlines and unpin without losing the selection or image. |
 | Geometry | On a 512 × 512 image, preview 404 × 418, switch to Resize and step down once. Verify 460 × 460 in the fields and 512 × 512 in the bottom bar. Cancel and check the original view, then apply a crop and undo and redo it. Check annotation alignment and mosaic coverage at each step. |
 | Output consistency | At 25% and 200% zoom compare PNG from Drag Me, Copy Image and Export. Pixel dimensions, transparency and annotation placement match. No UI or editable source data appears. |
 | Drop targets | Drop twice in Finder and once into an unsent local draft. Verify name, extension, current edits, collision handling and cancellation. Do not send anything. |
 | Capture | Test all six modes with a disposable target. Repeat an area, cancel a countdown and remove a second display. No stale capture or overlay appears. |
 | Permissions and privacy | With capture access denied and network unavailable, open, annotate and export an image. Confirm ordinary exports contain no source layers or original preview. |
+| Permission guide | Deny Screen Snap, open Settings, and verify the guide stays visible. Retry Window Snapshot and confirm there is one guide. Check Again must never take a screenshot. Esc closes only the guide. Granting access makes the requested capture available for an explicit retry. |
 | Local recovery | Save an editable project, reopen and move an arrow. Cancel closing a second modified window. Verify the original input file is unchanged. |
+| Keyboard close | Close a modified document using ⌘W and reach Cancel by keyboard. Reopen the prompt with ⌘Q, select Save and cancel the save panel. Verify the document stays open. Use ⌘D to discard a disposable document. |
 
 ## Evidence and remaining reference work
 

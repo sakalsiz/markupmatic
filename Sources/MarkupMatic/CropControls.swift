@@ -256,17 +256,6 @@ struct CropOverlay {
     grips.lineCapStyle = .square
     grips.stroke()
   }
-  @MainActor func installCursors(on view: NSView) {
-    view.addCursorRect(image, cursor: .crosshair)
-    if frame != image { view.addCursorRect(frame, cursor: .openHand) }
-    for grip in CropSession.Grip.allCases.reversed() {
-      let point = grip.center(in: frame)
-      let w = grip.axes.x == 0 ? frame.width : 20
-      let h = grip.axes.y == 0 ? frame.height : 20
-      view.addCursorRect(
-        CGRect(x: point.x - w / 2, y: point.y - h / 2, width: w, height: h), cursor: grip.cursor)
-    }
-  }
 }
 
 extension CropSession.Grip {

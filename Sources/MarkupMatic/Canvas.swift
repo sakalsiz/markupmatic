@@ -7,17 +7,19 @@ final class Canvas: NSView {
   // until the canvas can distinguish a wrap handle from a click that ends editing.
   override var acceptsFirstResponder: Bool { editing == nil }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-  var art = Artwork()
+  var art = Artwork() { didSet { hitBounds = [] } }
+  private var hitBounds: [CGRect] = []
   var selected = IndexSet() {
     didSet {
       needsDisplay = true
-      window?.invalidateCursorRects(for: self)
+      refreshCursor()
       editor?.refresh()
     }
   }
-  var tool = Tool.arrow
-  var stamp = Stamp.rejected
-  var rgb = 0xff321e
+  var tool = Tool.arrow { didSet { resetToolCursor() } }
+  var stamp = Stamp.rejected { didSet { resetToolCursor() } }
+  var rgb = 0xff321e { didSet { resetToolCursor() } }
+  private var toolCursor: NSCursor?
   var sizes = SizePreferences(defaults: .standard)
   var activeSize: AnnotationSize {
     guard let mark = focusedMark else { return sizes[tool] }
@@ -64,12 +66,18 @@ final class Canvas: NSView {
         CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: offset.x, ty: offset.y))
     return LabelControls(content: content, visible: visibleRect, editing: editing != nil)
   }
+  private var stampControls: StampControls? {
+    guard editing == nil, let mark = focusedMark, mark.tool == .stamp else { return nil }
+    return StampControls(mark: mark, scale: scale, offset: offset)
+  }
   private var labelAnchor: LabelAnchor?
   private var dragStart = CGPoint.zero
   private var original: Artwork?
   private enum Gesture {
-    case move, draw
+    case move
+    case draw(dragged: Bool)
     case handle(Int, Int)
+    case stampPointer(Int)
     case label(Int?, Mark, LabelControls.Handle)
     case marquee
     case crop(CropSession, CropSession.Drag)
@@ -178,6 +186,7 @@ final class Canvas: NSView {
       if merge { coalescing = (name, selected, now) }
     }
     needsDisplay = true
+    refreshCursor()
     editor?.refresh()
   }
   func setSize(_ size: AnnotationSize) {
@@ -214,7 +223,6 @@ final class Canvas: NSView {
     selected = []
     labelAnchor = nil
     tool = t
-    window?.invalidateCursorRects(for: self)
     window?.makeFirstResponder(self)
     editor?.refresh()
   }
@@ -236,7 +244,7 @@ final class Canvas: NSView {
         width: max(available.width, ceil(previewSize.width * scale) + 60),
         height: max(available.height, ceil(previewSize.height * scale) + 60)))
     editing?.position()
-    window?.invalidateCursorRects(for: self)
+    refreshCursor()
     needsDisplay = true
     editor?.refresh()
   }
@@ -290,9 +298,10 @@ final class Canvas: NSView {
         }
       }
     }
-    art.paint(c, skipping: editing?.index, displayScale: scale * previewSize.width / art.size.width)
+    let shadowScale = zoomFactor * previewSize.width / art.size.width
+    art.paint(c, skipping: editing?.index, shadowScale: shadowScale)
     if let editing, editing.mark.tool == .stamp {
-      editing.draft.paint(displayScale: scale, editingCaption: true)
+      editing.draft.paint(shadowScale: shadowScale, editingCaption: true)
     }
     c.restoreGState()
     func outline(_ path: NSBezierPath) {
@@ -300,39 +309,25 @@ final class Canvas: NSView {
       path.lineWidth = 1.8 / scale
       path.stroke()
     }
-    func dot(_ p: CGPoint, _ title: String = "") {
-      let radius: CGFloat = (title.isEmpty ? 5 : 10) / scale
-      let circle = NSBezierPath(ovalIn: CGRect(origin: p, size: .zero).padded(radius))
+    func dot(_ p: CGPoint) {
+      let circle = NSBezierPath(ovalIn: CGRect(origin: p, size: .zero).padded(5 / scale))
       NSColor.systemBlue.setFill()
       circle.fill()
       NSColor.white.setStroke()
       circle.lineWidth = 1.5 / scale
       circle.stroke()
-      if !title.isEmpty {
-        (title as NSString).draw(
-          at: p - CGPoint(x: 4 / scale, y: 8 / scale),
-          withAttributes: [
-            .font: NSFont.boldSystemFont(ofSize: 13 / scale), .foregroundColor: NSColor.white,
-          ])
-      }
     }
     for index in selected where art.marks.indices.contains(index) {
       let m = art.marks[index]
-      if m.tool == .text && selected.count == 1 { continue }
-      if m.tool == .stamp && selected.count == 1 {
-        let radius = m.stampHandleRadius(at: scale)
-        outline(NSBezierPath(ovalIn: CGRect(origin: m.a, size: .zero).padded(radius)))
-      } else {
-        outline(m.tool == .arrow ? m.path : NSBezierPath(rect: m.bounds))
-      }
+      if selected.count == 1 && (m.tool == .text || m.tool == .stamp) { continue }
+      outline(m.tool == .arrow ? m.path : NSBezierPath(rect: m.bounds))
       if selected.count == 1 {
-        for (n, p) in m.handles(at: scale).enumerated() {
-          dot(p, m.tool == .stamp ? (n == 0 ? "+" : "a") : "")
-        }
+        for point in m.handles { dot(point) }
       }
     }
     if let marquee { outline(NSBezierPath(rect: marquee)) }
     c.restoreGState()
+    stampControls?.draw()
     if let mark = focusedMark { labelControls?.draw(for: mark) }
     if let editing, editing.mark.tool == .text, editing.mark.outlined {
       // TextKit handles the caret, selection and live ink. Paint its backing
@@ -346,34 +341,106 @@ final class Canvas: NSView {
     cropOverlay?.draw()
   }
 
-  override func resetCursorRects() {
-    if let cropOverlay {
-      cropOverlay.installCursors(on: self)
-      return
+  // A single tracking area follows scrolling. Rectangular cursor regions would
+  // make the empty center of a shape and the space beside an arrow draggable.
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if !trackingAreas.contains(where: { $0.owner === self && $0.options.contains(.cursorUpdate) }) {
+      addTrackingArea(
+        NSTrackingArea(
+          rect: .zero, options: [.cursorUpdate, .mouseMoved, .inVisibleRect, .activeInKeyWindow],
+          owner: self))
     }
-    if tool == .text {
-      addCursorRect(imageFrame.intersection(visibleRect), cursor: .iBeam)
+    refreshCursor()
+  }
+
+  override func cursorUpdate(with event: NSEvent) {
+    cursor(at: convert(event.locationInWindow, from: nil), modifiers: event.modifierFlags).set()
+  }
+  override func mouseMoved(with event: NSEvent) { cursorUpdate(with: event) }
+  override func flagsChanged(with event: NSEvent) {
+    refreshCursor()
+    super.flagsChanged(with: event)
+  }
+  func refreshCursor() {
+    guard let window, window.isKeyWindow else { return }
+    let viewPoint = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+    guard visibleRect.contains(viewPoint) else { return }
+    cursor(at: viewPoint, modifiers: NSEvent.modifierFlags).set()
+  }
+  private func resetToolCursor() {
+    toolCursor = nil
+    refreshCursor()
+  }
+  private var drawingCursor: NSCursor {
+    if let toolCursor { return toolCursor }
+    let cursor = ToolCursor.make(tool, rgb: rgb, stamp: stamp)
+    toolCursor = cursor
+    return cursor
+  }
+
+  func cursor(at viewPoint: CGPoint, modifiers: NSEvent.ModifierFlags = []) -> NSCursor {
+    let p = (viewPoint - offset) * (1 / scale)
+    switch gesture {
+    case .move, .stampPointer: return .closedHand
+    case .draw: return drawingCursor
+    case .marquee: return .crosshair
+    case .crop(_, let drag): return drag == .move ? .closedHand : drag.cursor
+    case .label(_, _, let handle): return handle.cursor
+    case .handle(let i, let h): return art.marks[i].handleCursor(h, dragging: true)
+    case nil: break
     }
-    if let controls = labelControls {
-      if !controls.editing {
-        addCursorRect(controls.rect, cursor: .openHand)
-        addCursorRect(
-          CGRect(origin: controls.outlineCenter, size: .zero).padded(14), cursor: .pointingHand)
-        addCursorRect(
-          CGRect(origin: controls.point(.scale), size: .zero).padded(8),
-          cursor: CropSession.Grip.bottomRight.cursor)
-      }
-      for handle: LabelControls.Handle in [.left, .right] {
-        addCursorRect(
-          CGRect(origin: controls.point(handle), size: .zero).padded(9), cursor: .resizeLeftRight)
-      }
+    if let session = cropSession {
+      return session.drag(at: p, tolerance: 11 / scale, drawNew: modifiers.contains(.option))?
+        .cursor
+        ?? .arrow
     }
+    if let handle = labelControls?.hit(at: viewPoint) { return handle.cursor }
+    if let editing, editing.frame.contains(viewPoint) { return .iBeam }
+    if editing?.mark.tool == .stamp { return .arrow }
+    if let controls = stampControls, let handle = controls.hit(at: viewPoint) {
+      return handle == .pointer && controls.hasPointer ? .openHand : .pointingHand
+    }
+    if let (i, h) = selectedHandle(at: p) { return art.marks[i].handleCursor(h, dragging: false) }
+    if !modifiers.contains(.control), markIndex(at: p, viewPoint: viewPoint) != nil {
+      return .openHand
+    }
+    if modifiers.contains(.command) { return .crosshair }
+    guard editing == nil, selected.isEmpty, art.rect.contains(p),
+      tool != .mosaic || art.base != nil
+    else { return .arrow }
+    return drawingCursor
+  }
+
+  private func selectedHandle(at p: CGPoint) -> (Int, Int)? {
+    guard selected.count == 1, let i = selected.first, art.marks.indices.contains(i) else {
+      return nil
+    }
+    let mark = art.marks[i]
+    let handles = mark.handles
+    guard !handles.isEmpty else { return nil }
+    let bounds = mark.bounds
+    let radius = min(8 / scale, max(2, min(bounds.width, bounds.height) * 0.35))
+    guard let h = handles.firstIndex(where: { ($0 - p).length < radius }) else { return nil }
+    return (i, h)
+  }
+
+  // Hover and mouse-down use exactly the same topmost path. Cache the cheap
+  // rejection step so every mouse move doesn't stroke every path in the image.
+  private func markIndex(at p: CGPoint, viewPoint: CGPoint) -> Int? {
+    if hitBounds.count != art.marks.count { hitBounds = art.marks.map(\.bounds) }
+    let tolerance = 4 / scale
+    for i in hitBounds.indices.reversed() where hitBounds[i].padded(tolerance).contains(p) {
+      if i != editing?.index, art.marks[i].hits(p, tolerance: tolerance) { return i }
+    }
+    return labelControls?.rect.contains(viewPoint) == true ? selected.first : nil
   }
 
   private func location(_ e: NSEvent) -> CGPoint {
     (convert(e.locationInWindow, from: nil) - offset) * (1 / scale)
   }
   override func mouseDown(with event: NSEvent) {
+    defer { refreshCursor() }
     cancelGesture()
     editor?.rail.dismiss()
     let click = convert(event.locationInWindow, from: nil)
@@ -412,23 +479,29 @@ final class Canvas: NSView {
     }
     if selected.count == 1, let i = selected.first {
       let m = art.marks[i]
-      let handles = m.handles(at: scale)
-      let radius =
-        m.tool == .stamp
-        ? 11 / scale : min(8 / scale, max(2, min(m.bounds.width, m.bounds.height) * 0.35))
-      if let h = handles.firstIndex(where: { ($0 - p).length < radius }) {
-        if m.tool == .stamp && h == 1 {
+      if let handle = stampControls?.hit(at: click) {
+        switch handle {
+        case .pointer:
+          // A click creates the pointer immediately. A drag continues the
+          // same gesture so creating and aiming it share one undo step.
+          gesture = .stampPointer(i)
+          if m.stampAxis == nil {
+            art.marks[i].tail = StampControls.initialPointer
+            needsDisplay = true
+          }
+        case .addCaption:
           beginText(m, index: i)
-          return
+        case .removeCaption:
+          change("Remove Stamp Caption") { $0.marks[i].text = "" }
         }
-        gesture = .handle(i, h)
         return
       }
     }
-    let hit =
-      art.marks.indices.reversed().first { art.marks[$0].hits(p, tolerance: 4 / scale) }
-      ?? (labelControls?.rect.contains(click) == true ? selected.first : nil)
-    if let i = hit, !event.modifierFlags.contains(.control) {
+    if let (i, h) = selectedHandle(at: p) {
+      gesture = .handle(i, h)
+      return
+    }
+    if !event.modifierFlags.contains(.control), let i = markIndex(at: p, viewPoint: click) {
       let m = art.marks[i]
       if event.clickCount == 2 && [.text, .stamp].contains(m.tool) {
         beginText(m, index: i, at: click)
@@ -449,12 +522,15 @@ final class Canvas: NSView {
       gesture = .move
       return
     }
+    // A press on empty canvas belongs to the current selection until mouse-up.
+    // Handle hits and direct selection of another mark take priority above.
+    let wasSelected = !selected.isEmpty
     selected = []
     if event.modifierFlags.contains(.command) {
       gesture = .marquee
       return
     }
-    guard editedTool == nil, art.rect.contains(p) else { return }
+    guard !wasSelected, editedTool == nil, art.rect.contains(p) else { return }
     var m = newMark(tool, at: p)
     if tool == .text {
       let start = CGPoint(
@@ -471,7 +547,7 @@ final class Canvas: NSView {
       return
     }
     art.marks.append(m)
-    gesture = .draw
+    gesture = .draw(dragged: false)
     needsDisplay = true
   }
 
@@ -496,19 +572,28 @@ final class Canvas: NSView {
     case .label(let index, let mark, let handle):
       let resized = mark.adjustingText(handle, by: delta)
       if let index { art.marks[index] = resized } else { editing?.restyle(resized) }
+    case .stampPointer(let i):
+      let m = old.marks[i]
+      let direction = p - m.a
+      if delta.length * scale < 2 {
+        art.marks[i].tail = m.stampAxis == nil ? StampControls.initialPointer : m.tail
+      } else {
+        art.marks[i].tail = direction.length <= m.radius ? nil : direction.unit
+      }
     case .handle(let i, let h):
       let m = old.marks[i]
       switch m.tool {
-      case .stamp:
-        let direction = p - m.a
-        art.marks[i].tail = direction.length < 0.001 ? nil : direction.unit
       case .arrow, .line:
         if h == 0 { art.marks[i].a = p } else { art.marks[i].b = p }
       default:
-        art.marks[i].a = m.handles(at: scale)[(h + 2) % 4]
+        art.marks[i].a = m.handles[(h + 2) % 4]
         art.marks[i].b = p
       }
-    case .draw:
+    case .draw(let dragged):
+      if !dragged {
+        guard delta.length * scale >= 2 else { return }
+        self.gesture = .draw(dragged: true)
+      }
       let i = art.marks.count - 1
       var end = p
       if event.modifierFlags.contains(.shift) {
@@ -537,18 +622,24 @@ final class Canvas: NSView {
       gesture = nil
       marquee = nil
       duplicateOrigins = nil
-      window?.invalidateCursorRects(for: self)
+      refreshCursor()
       needsDisplay = true
     }
+    // A quick drag may end before a separate mouseDragged event arrives.
+    // Apply the same view-point threshold to the release position.
+    if case .draw(dragged: false) = gesture { mouseDragged(with: event) }
     guard let gesture, let before = original else { return }
     var name = "Edit"
     switch gesture {
     case .marquee, .crop:
       editor?.refresh()
       return
-    case .draw:
+    case .draw(let dragged):
+      if !dragged {
+        art.marks[art.marks.count - 1].placeClick(in: before.rect, scale: scale)
+      }
       let m = art.marks.last!
-      if m.tool != .stamp && (m.a - m.b).length < 1 && m.points.isEmpty {
+      if dragged && m.tool != .stamp && (m.a - m.b).length < 1 && m.points.isEmpty {
         art = before
         labelAnchor = LabelAnchor(point: dragStart)
         return
@@ -562,6 +653,7 @@ final class Canvas: NSView {
         return
       }
       name = duplicateOrigins == nil ? "Move" : "Duplicate"
+    case .stampPointer: name = "Stamp Pointer"
     case .handle, .label: name = "Adjust"
     }
     if before.marks != art.marks {
@@ -619,7 +711,7 @@ final class Canvas: NSView {
       reflow()
     } else {
       needsDisplay = true
-      window?.invalidateCursorRects(for: self)
+      refreshCursor()
       editor?.refresh()
     }
   }
@@ -703,7 +795,7 @@ final class Canvas: NSView {
     label.field.delegate = nil
     label.removeFromSuperview()
     if focus && restoreFocus { window?.makeFirstResponder(self) }
-    window?.invalidateCursorRects(for: self)
+    refreshCursor()
     labelAnchor = nil
     // Merely entering and leaving an existing label must not expand a cropped image.
     if let i = label.index, art.marks[i] == mark {

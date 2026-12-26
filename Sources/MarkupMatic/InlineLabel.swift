@@ -150,7 +150,7 @@ final class InlineLabel: NSView, NSTextViewDelegate {
     bounds = CGRect(origin: .zero, size: size)
     field.frame = bounds
     canvas.needsDisplay = true
-    canvas.window?.invalidateCursorRects(for: canvas)
+    canvas.refreshCursor()
   }
 
   func undoManager(for view: NSTextView) -> UndoManager? { undo }

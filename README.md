@@ -55,14 +55,14 @@ Use a Mac with macOS 14 or later, full Xcode and Swift 5.10 or later. From the p
 | `make notarize` | Sign and notarize a direct download using a [Developer ID and Keychain profile](RELEASING.md) |
 | `make appstore` | Create a [sandboxed Mac App Store installer and symbols](RELEASING.md#local-mac-app-store-build) locally |
 
-The app asks for Screen Recording access on the first capture. Opening files, drawing, pasting and exporting work without it. An ad hoc signature is for local development. Rebuilds may require macOS to authorize capture again.
+The app asks for Screen Recording access on the first capture. Opening files, drawing, pasting and exporting work without it. An ad hoc signature is for local development. Rebuilds may require macOS to authorize capture again. Each preview with its own app identifier has a separate permission.
 
 GitHub Actions runs the optimized tests and verifies both Apple silicon packages on pull requests and pushes to `main`. Maintainers can [stage a signed release](RELEASING.md#github-actions) after approval.
 
 ## First markup
 
 1. Click **Screen Snap**, open an image with ⌘O or paste a screenshot with ⌘V. You can draw directly on the white canvas too.
-2. Drag an arrow toward the target. Start typing to add a label at its tail. Press Esc to finish the label. Double-click to edit it again.
+2. With **Arrow** active, click the target to place the tip or drag from the tail to the tip. Start typing to add a label at the tail. Press Esc to finish the label. Double-click to edit it again.
 3. Click an annotation to select it. Drag to move, use the arrow keys to nudge, Shift-click to add to the selection, or Command-drag a selection rectangle. Option-drag duplicates. Hold Control to start a mark over another object.
 4. Press ⇧⌘C to copy the full image, drag **Drag Me** into Finder, or use ⌘E to export in the format selected at the bottom of the window.
 
@@ -81,13 +81,17 @@ While editing text, normal text shortcuts apply. The quick copy button always co
 
 ### Annotating
 
+- The **+** marks where a click lands. The small icon beside it shows your tool and color. Hover over an annotation to see an open hand. Drag to move it. The inside of an unfilled shape stays available for drawing.
+- Click once for a preset size or drag to choose your own. Rectangles start at the top left, circles are centered on the click, and lines extend to the right. Marker and Highlighter leave a dot. Pixelate starts a square on an image and stops at the image edge.
 - Choose **Text** (⌥⌘T) and click where the words should appear. You can also type immediately after drawing an arrow. Return starts a new line. Click away, press Esc or press ⌘Return to finish.
 - New text uses bold lettering with a contrasting outline and a short shadow. Click a label once to move it. The side grips change wrapping. The lower-right dot scales the type. The **a** above the selection toggles the outline and shadow for that label. Double-click a word to put the caret there.
 - Tools with a small triangle show their alternatives in the left toolbar. You can draw immediately with the displayed tool. Choose the pin to keep alternatives visible while you work. Use the back arrow to return to the main tools.
 - Color and size work on the selected mark or a label you are typing. ⌥⌘1 through ⌥⌘5 select a size.
+- Click empty canvas once to clear a selection, including after moving an annotation. The next click or drag uses the active tool. Click another annotation to select it directly.
 - Drawing starts at **Largest** and remembers your last choice. Lines, shape outlines and markers use 1, 3, 7, 15 or 31 pixels. On a Retina capture or a 144 dpi image marked **Hi-Res**, the same sizes use 2, 6, 14, 30 or 62 pixels. Zoom changes only the view.
-- Arrows have a tapered shaft and a head that shrinks on short drags. Text, stamps and pixelation remember their sizes independently.
-- Click a stamp to show its controls. Drag **+** around the ring to aim the pointer. Click **a**, then type to replace the default caption. Click away or press Return to finish. The next click on empty canvas places another stamp if the Stamp tool is still active.
+- Arrows have a tapered shaft and a head that shrinks on short drags. Arrows and stamps cast a short shadow, including inside the stamp rim. Text, stamps and pixelation remember their sizes independently.
+- Click a stamp to show its controls. Click **+** for a left-facing arrow, or drag it to aim. Drag the blue dot around the ring to turn the arrow or back into the badge to remove it.
+- Click the dark **a** tab to add a caption. Type to replace the selected text, then click away or press Return. Select the stamp again and click **×** at the end of the caption to remove just the text.
 
 ### Crop and resize
 
@@ -99,6 +103,9 @@ The bottom bar shows the original dimensions until you click **Apply** or press 
 
 ### Files and capture
 
+- If a snapshot needs permission, choose **Open System Settings**. Enable the running copy of MarkupMatic in the top **Screen & System Audio Recording** list. macOS groups these permissions together. MarkupMatic takes still images only and never records audio.
+- If the app is missing, drag its icon from the guide into the top list or use **+**. Click the icon to reveal the app in Finder. Choose **Check Again**, then start your snapshot. Reopen the guide anytime from **Capture → Screen Recording Access…**.
+- In the unsaved changes prompt, use Tab, Shift-Tab or the arrow keys to choose **Save**, **Discard** or **Cancel**. Return or Space confirms the highlighted button. You can also press ⌘S to save, ⌘D to discard or Esc to cancel.
 - ⌘S saves a local editable `.markupmatic` project. Version 1 is a binary property list with the canvas size, optional source PNG and ordered annotation records. **Projects contain the source image.** Export an image for sharing. Pixelation provides visual obscuring and can leave details recognizable.
 - The **Capture** menu exposes all six capture commands. Menu capture is a delayed display snapshot, so check the entire image before sharing. Settings includes an optional menu bar shortcut while the app runs. The shortcuts are in-app and may conflict with system screenshot shortcuts.
 

@@ -10,6 +10,27 @@ enum CaptureMode: String, CaseIterable {
   case menu = "Menu Snapshot"
 }
 
+struct ScreenRecordingAccess {
+  var check: () -> Bool = CGPreflightScreenCaptureAccess
+  var request: () -> Bool = CGRequestScreenCaptureAccess
+  private(set) var requested = false
+
+  // Only a capture command can trigger the system prompt. Rechecking from
+  // the guide must never prompt again or take a screenshot in the background.
+  mutating func authorizeCapture() -> Bool {
+    if check() { return true }
+    guard !requested else { return false }
+    requested = true
+    return request()
+  }
+
+  static func denied(_ error: Error) -> Bool {
+    let error = error as NSError
+    return error.domain == SCStreamErrorDomain
+      && error.code == SCStreamError.Code.userDeclined.rawValue
+  }
+}
+
 private final class OverlayPanel: NSPanel {
   override var canBecomeKey: Bool { true }
 }
@@ -64,7 +85,17 @@ private final class RegionView: NSView {
 @MainActor
 final class Capture {
   unowned let app: App
+  private var access = ScreenRecordingAccess()
+  private var guide: ScreenRecordingGuide?
   init(_ app: App) { self.app = app }
+
+  func showAccessGuide(for mode: CaptureMode? = nil, declined: Bool = false) {
+    guard !busy else { return }
+    if guide == nil {
+      guide = ScreenRecordingGuide(check: access.check) { [weak self] in self?.start($0) }
+    }
+    guide?.present(for: mode, declined: declined)
+  }
   private struct Area {
     let display: CGDirectDisplayID
     let frame: CGRect
@@ -106,16 +137,13 @@ final class Capture {
       NSSound.beep()
       return
     }
-    guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-      let alert = NSAlert()
-      alert.messageText = "Screen recording access is required for snapshots."
-      alert.informativeText =
-        "Allow MarkupMatic in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen it. You can still open, paste and edit images."
-      alert.runModal()
+    guard access.authorizeCapture() else {
+      showAccessGuide(for: mode)
       return
     }
+    if let guide, guide.isVisible { guide.close() }
     busy = true
-    oldKey = NSApp.keyWindow
+    oldKey = app.current?.window
     hidden = app.editors.compactMap(\.window).filter { $0.isVisible }
     for window in hidden { window.orderOut(nil) }
     if mode == .previous, let last {
@@ -191,6 +219,19 @@ final class Capture {
     oldKey = nil
     busy = false
   }
+
+  // macOS groups screen and system audio access in one switch. Every
+  // snapshot uses only the still image API, with both audio sources off.
+  static func screenshotConfiguration() -> SCStreamConfiguration {
+    let config = SCStreamConfiguration()
+    config.showsCursor = false
+    config.capturesAudio = false
+    #if compiler(>=6.0)
+      if #available(macOS 15.0, *) { config.captureMicrophone = false }
+    #endif
+    return config
+  }
+
   private func take(_ mode: CaptureMode, area: Area) {
     let timed = mode == .timed || mode == .menu
     if timed {
@@ -221,7 +262,7 @@ final class Capture {
           let display = content.displays.first(where: { $0.displayID == area.display })
         else { throw ImageError.invalid }
         let filter: SCContentFilter
-        let config = SCStreamConfiguration()
+        let config = Self.screenshotConfiguration()
         var size = area.rect.size
         if mode == .window {
           let point = area.frame.origin + area.rect.origin
@@ -254,7 +295,6 @@ final class Capture {
             display: display, excludingApplications: own, exceptingWindows: [])
           config.sourceRect = area.rect
         }
-        config.showsCursor = false
         let factor = CGFloat(filter.pointPixelScale)
         config.width = Int(size.width * factor)
         config.height = Int(size.height * factor)
@@ -268,7 +308,11 @@ final class Capture {
         app.receive(Artwork(image: img, pixelScale: factor), title: "Screenshot")
       } catch is CancellationError { finish() } catch {
         finish()
-        NSAlert(error: error).runModal()
+        if ScreenRecordingAccess.denied(error) || !access.check() {
+          showAccessGuide(for: mode, declined: true)
+        } else {
+          NSAlert(error: error).runModal()
+        }
       }
     }
   }
